@@ -23,18 +23,48 @@ jobs:
             os: windows-11-arm
             platform: windows
             archs: ARM64
-          - name: macOS x86_64 and arm64
+          - name: macOS x86_64
             os: macos-latest
             platform: macos
-            archs: x86_64 arm64
-          - name: Linux x86_64
+            archs: x86_64
+          - name: macOS arm64
+            os: macos-latest
+            platform: macos
+            archs: arm64
+          - name: manylinux2014 x86_64
             os: ubuntu-latest
             platform: linux
             archs: x86_64
-          - name: Linux aarch64
+            build: cp315-manylinux*
+            manylinux-image: manylinux2014
+          - name: manylinux_2_34 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315-manylinux*
+            manylinux-image: manylinux_2_34
+          - name: musllinux_1_2 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315-musllinux*
+          - name: manylinux2014 aarch64
             os: ubuntu-24.04-arm
             platform: linux
             archs: aarch64
+            build: cp315-manylinux*
+            manylinux-image: manylinux2014
+          - name: manylinux_2_34 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: cp315-manylinux*
+            manylinux-image: manylinux_2_34
+          - name: musllinux_1_2 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: cp315-musllinux*
           - name: Pyodide wasm32
             os: ubuntu-latest
             platform: pyodide
@@ -60,18 +90,10 @@ jobs:
         if: matrix.platform != 'pyodide'
         run: python -m cibuildwheel --platform ${{ matrix.platform }} --output-dir wheelhouse
         env:
-          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_34
-          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_34
+          CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
+          CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
           CIBW_MUSLLINUX_X86_64_IMAGE: musllinux_1_2
           CIBW_MUSLLINUX_AARCH64_IMAGE: musllinux_1_2
-
-      - name: Build and test manylinux2014 wheel
-        if: matrix.platform == 'linux'
-        run: python -m cibuildwheel --platform linux --output-dir wheelhouse
-        env:
-          CIBW_BUILD: cp315-manylinux*
-          CIBW_MANYLINUX_X86_64_IMAGE: manylinux2014
-          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux2014
 
       - name: Build and test Pyodide wheel
         if: matrix.platform == 'pyodide'
@@ -81,7 +103,7 @@ jobs:
           CIBW_TEST_SOURCES: test/PyGLM_test.py test/PyGLM_typing_test.py
 
       - name: Build source distribution
-        if: matrix.platform == 'linux' && matrix.archs == 'x86_64'
+        if: matrix.name == 'manylinux_2_34 x86_64'
         run: |
           python -m pip install build
           python -m build --sdist
