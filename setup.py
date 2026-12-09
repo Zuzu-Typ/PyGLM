@@ -1,12 +1,10 @@
 from setuptools import Extension, setup
 
-from codecs import open
-
 from os import path
 
 here = path.abspath(path.dirname(__file__))
 
-with open(path.join(here, "VERSION")) as file_:
+with open(path.join(here, "VERSION"), encoding="utf-8") as file_:
     VERSION = file_.read().strip()
 
 setup(
