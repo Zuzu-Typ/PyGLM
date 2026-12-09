@@ -3676,10 +3676,13 @@ def test_array_matmul():
 
 ### STUB TESTS ###
 def test_stubs_all():
-    import ast, os
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    import ast
+    from importlib.metadata import distribution
+
+    dist = distribution("pyglm")
+    
     for stub_path in ("pyglm-stubs/glm.pyi",):
-        with open(os.path.join(root, stub_path), "r") as f:
+        with dist.locate_file(stub_path).open("r", encoding="utf-8") as f:
             tree = ast.parse(f.read())
         defined = set()
         all_names = None
