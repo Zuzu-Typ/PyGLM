@@ -1,38 +1,148 @@
-# This is a basic workflow to help you get started with Actions
+name: Test PyGLM deployment builds
 
-name: Test PyGLM on various systems and Python versions
-
-# Controls when the workflow will run
 on: [push, pull_request, workflow_dispatch]
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+env:
+  CIBW_TEST_REQUIRES: pytest mypy==1.17.1
+  CIBW_TEST_COMMAND: pytest "{project}/test/PyGLM_test.py" "{project}/test/PyGLM_typing_test.py" -v
+
 jobs:
   test-build:
-    # The type of runner that the job will run on
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - name: Windows AMD64 CPython 3.9
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp39-win_amd64
+          - name: Windows AMD64 CPython 3.10
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp310-win_amd64
+          - name: Windows AMD64 CPython 3.11
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp311-win_amd64
+          - name: Windows AMD64 CPython 3.12
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp312-win_amd64
+          - name: Windows AMD64 CPython 3.13
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp313-win_amd64
+          - name: Windows AMD64 CPython 3.14
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp314-win_amd64
+          - name: Windows AMD64 CPython 3.14t
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp314t-win_amd64
+          - name: Windows AMD64 CPython 3.15
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp315-win_amd64
+          - name: Windows AMD64 CPython 3.15t
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp315t-win_amd64
+          - name: Windows ARM64
+            os: windows-11-arm
+            platform: windows
+            archs: ARM64
+          - name: macOS x86_64
+            os: macos-latest
+            platform: macos
+            archs: x86_64
+          - name: macOS arm64
+            os: macos-latest
+            platform: macos
+            archs: arm64
+          - name: manylinux2014 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315-manylinux*
+            manylinux-image: manylinux2014
+          - name: manylinux_2_34 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315-manylinux*
+            manylinux-image: manylinux_2_34
+          - name: musllinux_1_2 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315-musllinux*
+          - name: manylinux2014 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: cp315-manylinux*
+            manylinux-image: manylinux2014
+          - name: manylinux_2_34 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: cp315-manylinux*
+            manylinux-image: manylinux_2_34
+          - name: musllinux_1_2 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: cp315-musllinux*
+          - name: Pyodide wasm32
+            os: ubuntu-latest
+            platform: pyodide
+            archs: wasm32
 
-    # Steps represent a sequence of tasks that will be executed as part of the job
+    env:
+      CIBW_ARCHS: ${{ matrix.archs }}
+      CIBW_BUILD: ${{ matrix.build || 'cp315-*' }}
+
     steps:
       - uses: actions/checkout@v7
         with:
-            submodules: recursive
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+          submodules: recursive
+
+      - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install pip, build and pytest
+          python-version: '3.15'
+
+      - name: Install cibuildwheel
+        run: python -m pip install cibuildwheel==4.3.5
+
+      - name: Build and test native wheels
+        if: matrix.platform != 'pyodide'
+        run: python -m cibuildwheel --platform ${{ matrix.platform }} --output-dir wheelhouse
+        env:
+          CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
+          CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
+          CIBW_MUSLLINUX_X86_64_IMAGE: musllinux_1_2
+          CIBW_MUSLLINUX_AARCH64_IMAGE: musllinux_1_2
+
+      - name: Build and test Pyodide wheel
+        if: matrix.platform == 'pyodide'
+        run: python -m cibuildwheel --platform pyodide --output-dir wheelhouse
+        env:
+          CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py test/PyGLM_typing_test.py -v
+          CIBW_TEST_SOURCES: test/PyGLM_test.py test/PyGLM_typing_test.py
+
+      - name: Build source distribution
+        if: matrix.name == 'manylinux_2_34 x86_64'
         run: |
-          python -m pip install pip --upgrade
-          pip install pytest
-          pip install build
-      - name: Build PyGLM
-        run: python -m build
-      - name: Install PyGLM
-        run: python -c "import os, glob, subprocess; wheels = glob.glob('dist/*.whl'); subprocess.check_call(['pip', 'install', wheels[0]])"
-      - name: Test with pytest
-        run: pytest test/PyGLM_test.py -v
-  
+          python -m pip install build
+          python -m build --sdist

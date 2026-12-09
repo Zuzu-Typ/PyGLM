@@ -4291,7 +4291,7 @@ PyDoc_STRVAR(isnan_docstr,
 	"	implementation's set of floating point representations.\n"
 	"	Returns `False` otherwise, including for implementations with no `NaN` representations."
 );
-PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(isnan)
+PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(isnan, bool)
 
 PyDoc_STRVAR(isinf_docstr,
 	"isinf(x: float) -> bool\n"
@@ -4307,7 +4307,7 @@ PyDoc_STRVAR(isinf_docstr,
 	"	underlying implementation's set of floating point representations.\n"
 	"	Returns `False` otherwise, including for implementations with no infinity representations."
 );
-PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(isinf)
+PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(isinf, bool)
 
 PyDoc_STRVAR(fma_docstr,
 	"fma(a: float, b: float, c: float) -> float\n"

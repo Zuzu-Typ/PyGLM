@@ -17,7 +17,7 @@ PyDoc_STRVAR(length_docstr,
 	"length(x: quat) -> float\n"
 	"	Returns the norm of a quaternion."
 );
-PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(length)
+PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(length, double)
 
 PyDoc_STRVAR(distance_docstr,
 	"distance(p0: float, p1: float) -> float\n"
