@@ -1596,7 +1596,7 @@ glmArray_zeros(PyObject*, PyObject* args) {
 
 static PyObject*
 glmArray_getstate(glmArray* self, PyObject*) {
-	return PyTuple_Pack(10,
+	return Py_BuildValue("(NNNNNNNNNO)",
 		glmArray_to_tuple(self, NULL),
 		PyGLM_PyObject_FromNumber<Py_ssize_t>(self->dtSize),
 		PyGLM_PyObject_FromNumber<char>(self->format),
