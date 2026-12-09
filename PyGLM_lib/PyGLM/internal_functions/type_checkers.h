@@ -589,7 +589,8 @@ private:
 
 struct PyGLMTypeInfo {
 	int info	= 0;
-	uint8 dataArray[128]; // maximum of 4 * 4 * 8 = 128 bytes of data
+	// Tuple and list conversions write GLM values directly into this storage.
+	alignas(std::max_align_t) uint8 dataArray[128]; // maximum of 4 * 4 * 8 = 128 bytes of data
 
 	void* data = &dataArray;
 
