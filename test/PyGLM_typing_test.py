@@ -307,9 +307,13 @@ def test_arrays_and_ctypes() -> None:
     assert_type(bools.to_list(), list[bool])
 
     restored = glm.array.from_bytes(vectors.to_bytes(), glm.vec3)
+    zeros = glm.array.zeros(2, glm.dmat2)
+    if TYPE_CHECKING:
+        assert_type(restored, glm.array[glm.vec3])
+        assert_type(zeros, glm.array[glm.dmat2x2])
     assert_type(restored[0], glm.vec3)
     assert restored[0] == vectors[0]
-    assert_type(glm.array.zeros(2, glm.dmat2)[0], glm.dmat2x2)
+    assert_type(zeros[0], glm.dmat2x2)
 
 
 def test_typing_aliases_as_parameters() -> None:
