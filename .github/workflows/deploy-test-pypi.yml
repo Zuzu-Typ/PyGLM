@@ -5,8 +5,8 @@ on: workflow_dispatch
 env:
   CIBW_BUILD: cp3*
   CIBW_SKIP: cp38-*
-  CIBW_TEST_REQUIRES: pytest
-  CIBW_TEST_COMMAND: pytest {project}/test/PyGLM_test.py -v
+  CIBW_TEST_REQUIRES: pytest mypy==1.17.1
+  CIBW_TEST_COMMAND: pytest "{project}/test/PyGLM_test.py" "{project}/test/PyGLM_typing_test.py" -v
 
 jobs:
   build_wheels_windows:
@@ -120,9 +120,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CIBW_BUILD: "*-pyodide_wasm32"
-      CIBW_TEST_REQUIRES: pytest
-      CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py -v
-      CIBW_TEST_SOURCES: test/PyGLM_test.py
+      CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py test/PyGLM_typing_test.py -v
+      CIBW_TEST_SOURCES: test/PyGLM_test.py test/PyGLM_typing_test.py
     steps:
       - uses: actions/checkout@v7
         with:

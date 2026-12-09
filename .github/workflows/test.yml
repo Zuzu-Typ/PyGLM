@@ -24,15 +24,14 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install pip, build and pytest
+      - name: Install pip, build and test dependencies
         run: |
           python -m pip install pip --upgrade
-          pip install pytest
-          pip install build
+          python -m pip install build pytest mypy==1.17.1
       - name: Build PyGLM
         run: python -m build
       - name: Install PyGLM
         run: python -c "import os, glob, subprocess; wheels = glob.glob('dist/*.whl'); subprocess.check_call(['pip', 'install', wheels[0]])"
       - name: Test with pytest
-        run: pytest test/PyGLM_test.py -v
+        run: pytest test/PyGLM_test.py test/PyGLM_typing_test.py -v
   

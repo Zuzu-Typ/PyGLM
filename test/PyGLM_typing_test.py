@@ -1,0 +1,366 @@
+"""Check the same PyGLM calls with mypy and with the installed extension."""
+
+from __future__ import annotations
+
+import ast
+import ctypes
+import os
+import sys
+from importlib.metadata import distribution
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, get_args, get_origin
+
+import pytest
+
+import glm as legacy_glm
+import pyglm
+from pyglm import glm, glm_typing
+from pyglm import typing as typing_alias
+
+if TYPE_CHECKING:
+    from typing_extensions import assert_type
+else:
+
+    def assert_type(value: object, expected: object) -> None:
+        """Check exact runtime types, including the contents of lists and tuples."""
+        origin = get_origin(expected)
+        args = get_args(expected)
+        if origin is Literal:
+            assert type(value) is type(args[0]) and value == args[0]
+            return
+
+        assert type(value) is (origin or expected), (value, type(value), expected)
+        if isinstance(value, list) or (isinstance(value, tuple) and args[-1:] == (Ellipsis,)):
+            for item in value:
+                assert_type(item, args[0])
+        elif isinstance(value, tuple) and args:
+            assert len(value) == len(args)
+            for item, item_type in zip(value, args):
+                assert_type(item, item_type)
+
+
+def test_mypy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Running mypy in-process also works on Pyodide, where subprocess is unavailable.
+    from mypy import api
+
+    # Resolve imports from the test environment's installed wheel.
+    source = Path(__file__).resolve()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("MYPYPATH", raising=False)
+    stdout, stderr, status = api.run([
+        "--strict",
+        "--python-executable", sys.executable,
+        "--config-file=",
+        "--cache-dir", os.devnull,
+        str(source),
+    ])
+    assert status == 0, stdout + stderr
+
+
+def stub_exports(stub: Path) -> set[str]:
+    tree = ast.parse(stub.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "__all__" for target in node.targets
+        ):
+            return set(ast.literal_eval(node.value))
+    pytest.fail(f"{stub} has no __all__")
+
+
+def test_installed_exports() -> None:
+    installed = Path(str(distribution("pyglm").locate_file("")))
+    exports = stub_exports(installed / "pyglm-stubs/glm.pyi")
+    for module in (glm, legacy_glm):
+        missing = exports.difference(dir(module))
+        assert not missing, (module.__name__, sorted(missing))
+    for name in sorted(exports):
+        assert getattr(legacy_glm, name) is getattr(glm, name), name
+
+    typing_exports = stub_exports(installed / "pyglm-stubs/glm_typing.pyi")
+    assert typing_exports == set(glm_typing.__all__)
+    missing = typing_exports.difference(dir(glm_typing))
+    assert not missing, sorted(missing)
+    assert (installed / "glm/py.typed").is_file()
+
+
+def test_imports_and_aliases() -> None:
+    assert_type(pyglm.__version__, str)
+    assert_type(glm.__version__, str)
+    assert_type(legacy_glm.__version__, str)
+    assert pyglm.__version__ == glm.__version__ == legacy_glm.__version__
+
+    assert pyglm.typing is typing_alias is glm_typing
+    assert legacy_glm.glm_typing is legacy_glm.typing is glm_typing
+    assert legacy_glm.vec3 is glm.vec3 is glm.f32vec3
+    assert glm.mat4 is glm.mat4x4
+    assert glm_typing.F32Vec1 is glm.vec1
+    assert glm.float32 is ctypes.c_float
+
+    assert_type(legacy_glm.vec3(1, 2, 3), glm.vec3)
+    assert_type(legacy_glm.dot((1, 2), (3, 4)), float)
+    assert_type(glm.f32vec3(1, 2, 3), glm.vec3)
+    assert_type(glm.mat4(), glm.mat4x4)
+    assert_type(glm.f64mat3(), glm.dmat3x3)
+    assert_type(glm.f64quat(), glm.dquat)
+    assert_type(glm.float32(0.5).value, float)
+
+
+def test_vector_construction_and_components() -> None:
+    assert_type(glm.vec1(2), glm.vec1)
+    assert_type(glm.vec2((1, 2)), glm.vec2)
+    assert_type(glm.vec3(glm.ivec3(1, 2, 3)), glm.vec3)
+    assert_type(glm.vec4(glm.vec3(1, 2, 3), 4), glm.vec4)
+    assert_type(glm.vec4(1, (2, 3, 4)), glm.vec4)
+    assert_type(glm.vec4(glm.vec2(1, 2), glm.vec2(3, 4)), glm.vec4)
+    assert_type(glm.vec4(1, glm.vec2(2, 3), 4), glm.vec4)
+    assert_type(glm.dvec4(1, 2, glm.dvec2(3, 4)), glm.dvec4)
+    assert_type(glm.dvec4(glm.dvec2(1, 2), 3, 4), glm.dvec4)
+    assert_type(glm.dvec4((1, 2, 3, 4)), glm.dvec4)
+    assert_type(glm.i64vec2(1).x, int)
+    assert_type(glm.i16vec3(1)[0], int)
+    assert_type(glm.u8vec4(1)[0], int)
+    assert_type(glm.u16vec1(1).x, int)
+    assert_type(glm.bvec2(True, False).y, bool)
+
+    vec = glm.vec3(1, 2, 3)
+    assert_type(vec.__len__(), Literal[3])
+    assert_type(vec.x, float)
+    assert_type(vec[0], float)
+    assert_type(next(iter(vec)), float)
+    assert_type(vec.to_tuple(), tuple[float, float, float])
+    assert_type(vec.to_list(), list[float])
+    assert_type(vec.to_bytes(), bytes)
+    assert_type(glm.vec3.from_bytes(vec.to_bytes()), glm.vec3)
+    vec[0] = 4
+    assert vec.x == 4
+
+
+def test_vector_swizzles_and_operators() -> None:
+    vec = glm.vec3(1, 2, 3)
+    assert_type(vec.yx, glm.vec2)
+    assert_type(vec.zyx, glm.vec3)
+    assert_type(glm.dvec4(1).wzyx, glm.dvec4)
+    assert_type(glm.ivec3(1).xz, glm.ivec2)
+    assert_type(glm.bvec3(True).zy, glm.bvec2)
+
+    vec.xy = (4, 5)
+    assert vec.to_tuple() == (4.0, 5.0, 3.0)
+    assert_type(vec + (1, 2, 3), glm.vec3)
+    assert_type(2 * vec, glm.vec3)
+    assert_type(-vec, glm.vec3)
+    assert_type(vec / 2, glm.vec3)
+    assert_type(glm.dvec2(2) + glm.dvec2(3), glm.dvec2)
+    assert_type(glm.ivec2(6) & glm.ivec2(3), glm.ivec2)
+    assert_type(glm.ivec3(1) << 1, glm.ivec3)
+    assert_type(glm.bvec2(True) == glm.bvec2(False), bool)
+    vec += 1
+    assert_type(vec, glm.vec3)
+
+
+def test_matrix_indexing_and_views() -> None:
+    matrix = glm.mat3x2(1, 2, 3, 4, 5, 6)
+    assert_type(matrix.length(), Literal[3])
+    assert_type(matrix[0, 1], float)
+    assert_type(matrix[1], glm.mvec2)
+    assert_type(next(iter(matrix)), glm.mvec2)
+    assert_type(matrix.to_list(), list[list[float]])
+    assert_type(matrix.to_tuple(), tuple[tuple[float, float], tuple[float, float], tuple[float, float]])
+    assert_type(glm.mat3x2.from_bytes(matrix.to_bytes()), glm.mat3x2)
+
+    column = matrix[1]
+    assert_type(column.x, float)
+    assert_type(column.to_tuple(), tuple[float, float])
+    column.x = 7.0
+    assert matrix[1, 0] == 7.0
+    matrix[1] = glm.vec2(8, 9)
+    assert column.to_tuple() == (8.0, 9.0)
+
+    assert_type(glm.dmat2x3()[0], glm.dmvec3)
+    assert_type(glm.imat2x3()[0], glm.imvec3)
+    assert_type(glm.umat4()[0], glm.umvec4)
+    assert_type(glm.imat2()[0, 0], int)
+
+
+def test_matrix_functions_and_operators() -> None:
+    matrix = glm.mat3x2(1, 2, 3, 4, 5, 6)
+    assert_type(matrix + matrix, glm.mat3x2)
+    assert_type(matrix * glm.vec3(1), glm.vec2)
+    assert_type(matrix @ glm.mat3(1), glm.mat3x2)
+    assert_type(matrix * glm.mat2x3(1), glm.mat2x2)
+    assert_type(matrix @ glm.mat4x3(1), glm.mat4x2)
+    assert_type(2 * matrix, glm.mat3x2)
+    assert_type(glm.vec2(1) * matrix, glm.vec3)
+    assert_type((1, 1) @ matrix, glm.vec3)
+    assert_type(glm.transpose(matrix), glm.mat2x3)
+    assert_type(glm.transpose(glm.dmat4x2()), glm.dmat2x4)
+    assert_type(glm.transpose(glm.imat2x4()), glm.imat4x2)
+    assert_type(glm.transpose(glm.umat3x4()), glm.umat4x3)
+    assert_type(glm.row(matrix, 0), glm.vec3)
+    assert_type(glm.row(matrix, 0, (1, 2, 3)), glm.mat3x2)
+    assert_type(glm.column(matrix, 0), glm.vec2)
+    assert_type(glm.column(matrix, 0, (1, 2)), glm.mat3x2)
+    assert_type(glm.identity(glm.mat4), glm.mat4x4)
+    assert_type(glm.inverse(glm.dmat3(1)), glm.dmat3x3)
+    assert_type(glm.determinant(glm.mat2(1)), float)
+    matrix *= 2
+    matrix @= glm.mat3(1)
+    assert_type(matrix, glm.mat3x2)
+
+
+def test_geometry_and_scalar_overloads() -> None:
+    assert_type(glm.normalize((3, 4)), glm.vec2)
+    assert_type(glm.normalize(glm.vec3(1, 2, 3)), glm.vec3)
+    assert_type(glm.normalize(glm.dvec4(1)), glm.dvec4)
+    assert_type(glm.normalize(glm.mat3(1)[0]), glm.vec3)
+    assert_type(glm.normalize(glm.dmat3(1)[0]), glm.dvec3)
+    assert_type(glm.cross((1, 0, 0), (0, 1, 0)), glm.vec3)
+    assert_type(glm.cross(glm.dvec3(1, 0, 0), glm.dvec3(0, 1, 0)), glm.dvec3)
+    assert_type(glm.dot(glm.dvec2(1, 2), glm.dvec2(3, 4)), float)
+    assert_type(glm.length(glm.vec2(3, 4)), float)
+    assert_type(glm.distance((1, 2, 3), (3, 4, 5)), float)
+    assert_type(glm.radians(90), float)
+    assert_type(glm.radians(glm.dvec2(90, 180)), glm.dvec2)
+    assert_type(glm.mix(1, 3, 0.5), float)
+    assert_type(glm.mix(glm.dvec2(1), glm.dvec2(3), 0.5), glm.dvec2)
+    assert_type(glm.clamp(glm.ivec3(-1, 0, 1), 0, 1), glm.ivec3)
+    assert_type(glm.isnan(float("nan")), bool)
+    assert_type(glm.isnan(glm.dvec2(float("nan"), 0)), glm.bvec2)
+    assert_type(glm.all(glm.bvec2(True, False)), bool)
+    assert_type(glm.epsilonEqual(1, 1, 0.01), bool)
+    assert_type(glm.epsilonEqual(glm.vec3(1), glm.vec3(1), 0.01), glm.bvec3)
+
+
+def test_packing_integer_and_output_parameter_overloads() -> None:
+    assert_type(glm.bitCount(7), int)
+    assert_type(glm.bitCount(glm.uvec2(1, 7)), glm.ivec2)
+    assert_type(glm.bitfieldExtract(glm.u8vec3(15), 1, 2), glm.u8vec3)
+    assert_type(glm.frexp(8), tuple[float, int])
+    exponents = glm.ivec2()
+    assert_type(glm.frexp(glm.dvec2(2, 8), exponents), glm.dvec2)
+    assert exponents.to_tuple() == (2, 4)
+    assert_type(glm.modf(1.25), tuple[float, float])
+    whole = glm.vec2()
+    assert_type(glm.modf((1.25, 2.5), whole), glm.vec2)
+    assert whole.to_tuple() == (1.0, 2.0)
+    assert_type(glm.modf(glm.dvec3(2.5), glm.dvec3()), glm.dvec3)
+
+    packed = glm.packHalf2x16((0.5, 1.0))
+    assert_type(packed, int)
+    assert_type(glm.unpackHalf2x16(packed), glm.vec2)
+    assert_type(glm.packUnorm4x8(glm.vec4(0.5)), int)
+    assert_type(glm.unpackUnorm4x8(0), glm.vec4)
+
+
+def test_quaternions_and_transforms() -> None:
+    rotation = glm.angleAxis(1, (0, 0, 1))
+    double_rotation = glm.angleAxis(1, glm.dvec3(0, 0, 1))
+    assert_type(rotation, glm.quat)
+    assert_type(double_rotation, glm.dquat)
+    assert_type(rotation.w, float)
+    assert_type(rotation[0], float)
+    assert_type(rotation.to_tuple(), tuple[float, float, float, float])
+    assert_type(glm.quat.from_bytes(rotation.to_bytes()), glm.quat)
+    assert_type(rotation * glm.vec3(1, 0, 0), glm.vec3)
+    assert_type(double_rotation * glm.dquat(), glm.dquat)
+    assert_type(glm.normalize(double_rotation), glm.dquat)
+    assert_type(glm.slerp(glm.quat(), rotation, 0.5), glm.quat)
+    assert_type(glm.slerp(glm.dquat(), double_rotation, 0.5), glm.dquat)
+    assert_type(glm.mat3_cast(rotation), glm.mat3x3)
+    double_matrix = glm.mat3_cast(double_rotation)
+    assert_type(double_matrix, glm.dmat3x3)
+    assert_type(glm.quat_cast(glm.mat3(1)), glm.quat)
+    assert_type(glm.quat_cast(double_matrix), glm.dquat)
+
+    assert_type(glm.translate((1, 2)), glm.mat3x3)
+    assert_type(glm.translate(glm.dvec3(1)), glm.dmat4x4)
+    assert_type(glm.translate(glm.mat4(1), (1, 2, 3)), glm.mat4x4)
+    assert_type(glm.scale(glm.dvec2(2)), glm.dmat3x3)
+    assert_type(glm.rotate(glm.mat4(1), 1, (0, 0, 1)), glm.mat4x4)
+    assert_type(glm.lookAt((0, 0, 2), (0, 0, 0), (0, 1, 0)), glm.mat4x4)
+    assert_type(glm.perspective(1, 2, 0.1, 10), glm.mat4x4)
+
+
+def test_arrays_and_ctypes() -> None:
+    vectors = glm.array(glm.vec3(1), glm.vec3(2))
+    if TYPE_CHECKING:
+        assert_type(vectors, glm.array[glm.vec3])
+        assert_type(vectors[:1], glm.array[glm.vec3])
+    assert vectors.element_type is glm.vec3
+    assert vectors[:1].element_type is glm.vec3
+    assert_type(vectors[0], glm.vec3)
+    assert_type(next(iter(vectors)), glm.vec3)
+    assert_type(vectors.to_list(), list[glm.vec3])
+    assert_type(vectors.to_tuple(), tuple[glm.vec3, ...])
+    assert_type(vectors.ptr, ctypes.c_void_p)
+
+    floats = glm.array.from_numbers(ctypes.c_float, 1, 2)
+    ints = glm.array.from_numbers(ctypes.c_int, 1, 2)
+    bools = glm.array.from_numbers(ctypes.c_bool, 0, 1)
+    assert_type(floats[0], float)
+    assert_type(next(iter(floats)), float)
+    assert_type(floats.to_tuple(), tuple[float, ...])
+    assert_type(ints[0], int)
+    assert_type(ints.to_list(), list[int])
+    assert_type(bools[0], bool)
+    assert_type(next(iter(bools)), bool)
+    assert_type(bools.to_tuple(), tuple[bool, ...])
+    assert_type(bools.to_list(), list[bool])
+
+    restored = glm.array.from_bytes(vectors.to_bytes(), glm.vec3)
+    assert_type(restored[0], glm.vec3)
+    assert restored[0] == vectors[0]
+    assert_type(glm.array.zeros(2, glm.dmat2)[0], glm.dmat2x2)
+
+
+def test_typing_aliases_as_parameters() -> None:
+    def unit(value: glm_typing.F32Vector3) -> glm.vec3:
+        return glm.normalize(value)
+
+    def convert(value: typing_alias.Number) -> glm.vec1:
+        return glm.vec1(value)
+
+    def magnitude(value: legacy_glm.typing.D64Vec3) -> float:
+        return glm.length(value)
+
+    assert_type(unit((1, 2, 3)), glm.vec3)
+    assert_type(unit(glm.vec3(1)), glm.vec3)
+    assert_type(convert(1), glm.vec1)
+    assert_type(magnitude(glm.dvec3(1)), float)
+
+
+def test_rejected_vectors_and_matrices() -> None:
+    # Each ignore must match an error under mypy --strict (warn_unused_ignores).
+    with pytest.raises(TypeError):
+        glm.vec3(1, 2)  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.vec2("xy")  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.vec2(1) + glm.dvec2(1)  # type: ignore[operator]
+    with pytest.raises(TypeError):
+        glm.mat3x2(1) @ glm.ivec3(1)  # type: ignore[operator]
+    with pytest.raises(TypeError):
+        ((1, 0), (0, 1)) * glm.mat3x2(1)  # type: ignore[operator]
+    with pytest.raises(TypeError):
+        glm.inverse(glm.mat3x2(1))  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.cross(glm.vec2(1), glm.vec2(1))  # type: ignore[call-overload]
+
+
+def test_rejected_function_arguments() -> None:
+    with pytest.raises(TypeError):
+        glm.dot(glm.vec2(1), glm.vec3(1))  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.normalize(glm.ivec3(1))  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.normalize(x=glm.vec3(1))  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.slerp(glm.quat(), glm.dquat(), 0.5)  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.packHalf2x16(glm.vec3(1))  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        glm.array.from_numbers(str, 1)  # type: ignore[type-var]
+
+    with pytest.raises(TypeError):
+        glm.modf((1.25, 2.5))  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.modf(glm.vec2(1.25), glm.dvec2())  # type: ignore[call-overload]
