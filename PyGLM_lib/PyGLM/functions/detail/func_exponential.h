@@ -70,7 +70,7 @@ PyDoc_STRVAR(exp_docstr,
 	"exp(x: quat) -> quat\n"
 	"	Returns an exponential of a quaternion."
 );
-PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(exp)
+PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(exp, double)
 
 PyDoc_STRVAR(log_docstr,
 	"log(x: float) -> float\n"
@@ -83,7 +83,7 @@ PyDoc_STRVAR(log_docstr,
 	"log(x: quat) -> quat\n"
 	"	Returns a logarithm of a quaternion."
 );
-PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(log)
+PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(log, double)
 
 PyDoc_STRVAR(exp2_docstr,
 	"exp2(x: float) -> float\n"
@@ -114,7 +114,7 @@ PyDoc_STRVAR(sqrt_docstr,
 	"sqrt(x: quat) -> quat\n"
 	"	Returns the square root of a quaternion."
 );
-PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(sqrt)
+PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(sqrt, double)
 
 PyDoc_STRVAR(inversesqrt_docstr,
 	"inversesqrt(x: float) -> float\n"

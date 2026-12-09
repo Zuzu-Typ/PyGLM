@@ -234,6 +234,9 @@ def test_geometry_and_scalar_overloads() -> None:
     assert_type(glm.mix(glm.dvec2(1), glm.dvec2(3), 0.5), glm.dvec2)
     assert_type(glm.clamp(glm.ivec3(-1, 0, 1), 0, 1), glm.ivec3)
     assert_type(glm.isnan(float("nan")), bool)
+    assert_type(glm.isinf(float("inf")), bool)
+    assert glm.isnan(0.0) is False
+    assert glm.isinf(0.0) is False
     assert_type(glm.isnan(glm.dvec2(float("nan"), 0)), glm.bvec2)
     assert_type(glm.all(glm.bvec2(True, False)), bool)
     assert_type(glm.epsilonEqual(1, 1, 0.01), bool)

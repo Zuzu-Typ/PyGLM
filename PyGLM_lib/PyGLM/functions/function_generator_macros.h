@@ -195,11 +195,11 @@ NAME##_(PyObject*, PyObject* args) {\
 	return NULL;\
 }
 
-#define PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(NAME)\
+#define PyGLM_MAKE_GLM_FUNC_N_V_Q__tfF(NAME, SCALAR_RESULT)\
 static PyObject*\
 NAME##_(PyObject*, PyObject* arg) {\
 	if (PyGLM_Number_Check(arg)) {\
-		return pack(glm::NAME(PyGLM_Number_FromPyObject<double>(arg)));\
+		return pack(static_cast<SCALAR_RESULT>(glm::NAME(PyGLM_Number_FromPyObject<double>(arg))));\
 	}\
 	PyGLM_PTI_Init0(arg, PyGLM_T_ANY_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_FD);\
 	if (PyGLM_PTI_IsVec(0)) {\
