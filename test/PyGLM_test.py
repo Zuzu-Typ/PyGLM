@@ -3674,6 +3674,33 @@ def test_array_matmul():
     assert glm.equal(hitbox_rotated[3].x, 0, 0.00001)
     assert glm.equal(hitbox_rotated[3].y, 0, 0.00001)
 
+### STUB TESTS ###
+def test_stubs_all():
+    import ast, os
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    for stub_path in ("pyglm-stubs/glm.pyi",):
+        with open(os.path.join(root, stub_path), "r") as f:
+            tree = ast.parse(f.read())
+        defined = set()
+        all_names = None
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                defined.add(node.name)
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                defined.add(node.target.id)
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        if target.id == "__all__":
+                            all_names = ast.literal_eval(node.value)
+                        else:
+                            defined.add(target.id)
+        assert all_names is not None, stub_path
+        public = {name for name in defined if not name.startswith("_")}
+        assert not public - set(all_names), (stub_path, sorted(public - set(all_names)))
+        assert not set(all_names) - defined, (stub_path, sorted(set(all_names) - defined))
+###/STUB TESTS ###
+
 ### TEST TEST ###
     
 def test_everything_tested():
