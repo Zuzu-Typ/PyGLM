@@ -6,9 +6,10 @@ import ast
 import ctypes
 import os
 import sys
+import warnings
 from importlib.metadata import distribution
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, get_args, get_origin
+from typing import TYPE_CHECKING, Callable, Literal, get_args, get_origin
 
 import pytest
 
@@ -73,6 +74,8 @@ def test_installed_exports() -> None:
     for module in (glm, legacy_glm):
         missing = exports.difference(dir(module))
         assert not missing, (module.__name__, sorted(missing))
+    unstubbed = {name for name in dir(glm) if not name.startswith("_")} - exports
+    assert not unstubbed, sorted(unstubbed)
     for name in sorted(exports):
         assert getattr(legacy_glm, name) is getattr(glm, name), name
 
@@ -103,6 +106,13 @@ def test_imports_and_aliases() -> None:
     assert_type(glm.f64mat3(), glm.dmat3x3)
     assert_type(glm.f64quat(), glm.dquat)
     assert_type(glm.float32(0.5).value, float)
+
+    assert_type(glm.license, str)
+    assert_type(legacy_glm.version, str)
+    assert glm.__version__ in glm.version
+    assert_type(glm.c_bool(True), ctypes.c_bool)
+    assert_type(glm.c_float(0.5), ctypes.c_float)
+    assert_type(legacy_glm.c_double(0.5), ctypes.c_double)
 
 
 def test_vector_construction_and_components() -> None:
@@ -249,6 +259,90 @@ def test_packing_integer_and_output_parameter_overloads() -> None:
     assert_type(glm.unpackHalf2x16(packed), glm.vec2)
     assert_type(glm.packUnorm4x8(glm.vec4(0.5)), int)
     assert_type(glm.unpackUnorm4x8(0), glm.vec4)
+
+
+def test_compatibility_functions() -> None:
+    assert_type(glm.atan2(1), float)
+    assert_type(legacy_glm.atan2(1, 2), float)
+    assert_type(glm.atan2((1, 2), glm.vec2(2)), glm.vec2)
+    double_column = glm.dmat2(1)[0]
+    assert_type(glm.atan(double_column), glm.dvec2)
+    assert_type(glm.atan2(double_column), glm.dvec2)
+    assert_type(glm.atan2(double_column, glm.dvec2(1)), glm.dvec2)
+    assert_type(glm.atan2(glm.dvec4(1), glm.dvec4(2)), glm.dvec4)
+
+    assert_type(glm.isfinite(float("inf")), bool)
+    assert_type(glm.isfinite((0,)), glm.bvec1)
+    assert_type(glm.isfinite(double_column), glm.bvec2)
+    assert_type(glm.isfinite(glm.dvec3(1)), glm.bvec3)
+    assert_type(glm.isfinite(glm.vec4(1)), glm.bvec4)
+    assert glm.isfinite((float("nan"), 1)).to_tuple() == (False, True)
+
+    assert_type(glm.saturate(2), float)
+    assert_type(glm.saturate((-1, 2)), glm.vec2)
+    assert_type(glm.saturate(glm.mat3(1)[0]), glm.vec3)
+    assert_type(glm.saturate(glm.vec4(2)), glm.vec4)
+    assert_type(glm.saturate(double_column), glm.dvec2)
+    assert_type(glm.saturate(glm.dvec3(2)), glm.dvec3)
+    assert_type(glm.saturate(glm.dvec4(2)), glm.dvec4)
+    assert glm.saturate((-1, 2)).to_tuple() == (0.0, 1.0)
+
+
+def test_packing_and_component_conversions() -> None:
+    assert_type(glm.packUnorm1x8(0.5), int)
+    assert_type(glm.packUnorm2x3_1x2((0.25, 0.5, 1)), int)
+    assert_type(glm.packUnorm3x5_1x1(glm.vec4(0.5)), int)
+    assert_type(glm.unpackHalf4x16(0), glm.vec4)
+    assert_type(glm.unpackHalf4x16(0.0), glm.vec4)
+
+    rotation = glm.quat(1, 2, 3, 4)
+    components = glm.quat_to_vec4(rotation)
+    assert_type(components, glm.vec4)
+    assert components.to_tuple() == (2.0, 3.0, 4.0, 1.0)
+    assert_type(glm.vec4_to_quat(components), glm.quat)
+    assert glm.vec4_to_quat(components) == rotation
+
+    double_rotation = glm.dquat(1, 2, 3, 4)
+    double_components = glm.quat_to_vec4(double_rotation)
+    assert_type(double_components, glm.dvec4)
+    assert_type(glm.vec4_to_quat(double_components), glm.dquat)
+    assert glm.vec4_to_quat(double_components) == double_rotation
+
+
+def test_remainder_and_warning_control() -> None:
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=r"glm\.mod is deprecated", category=DeprecationWarning)
+        assert glm.mod(5, 2) == 1
+        assert glm.mod(5, glm.ivec2(2)) == glm.ivec2(1)
+        assert legacy_glm.mod("%s", "value") == "value"
+
+    silence: Callable[[int], None] = glm.silence
+    with pytest.raises(ValueError):
+        silence(7)
+    with pytest.raises(TypeError):
+        glm.silence("0")  # type: ignore[arg-type]
+
+
+def test_rejected_compatibility_and_conversion_arguments() -> None:
+    with pytest.raises(TypeError):
+        glm.atan2(glm.dvec2(1), (1, 2))  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.isfinite(glm.quat())  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.saturate(glm.vec1(1))  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.packUnorm1x8(1j)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        glm.packUnorm2x3_1x2(glm.dvec3(1))  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        glm.packUnorm3x5_1x1(glm.vec3(1))  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        glm.unpackHalf4x16("0")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        glm.quat_to_vec4((1, 0, 0, 0))  # type: ignore[call-overload]
+    matrix = glm.mat4(1)
+    with pytest.raises(TypeError):
+        glm.vec4_to_quat(matrix[0])  # type: ignore[call-overload]
 
 
 def test_quaternions_and_transforms() -> None:

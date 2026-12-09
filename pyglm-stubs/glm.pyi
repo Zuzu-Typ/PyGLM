@@ -8,6 +8,8 @@ from typing import Any, Callable, Generator, Generic, Iterable, List, Literal, O
 from . import glm_typing
 
 __version__: str
+license: str
+version: str
 
 _T = TypeVar('_T')
 _VT = TypeVar('_VT', bvec1, bvec2, bvec3, bvec4, dmvec2, dmvec3, dmvec4, dvec1, dvec2, dvec3, dvec4, i16vec1, i16vec2, i16vec3, i16vec4, i64vec1, i64vec2, i64vec3, i64vec4, i8vec1, i8vec2, i8vec3, i8vec4, imvec2, imvec3, imvec4, ivec1, ivec2, ivec3, ivec4, mvec2, mvec3, mvec4, u16vec1, u16vec2, u16vec3, u16vec4, u64vec1, u64vec2, u64vec3, u64vec4, u8vec1, u8vec2, u8vec3, u8vec4, umvec2, umvec3, umvec4, uvec1, uvec2, uvec3, uvec4, vec1, vec2, vec3, vec4)
@@ -48,6 +50,9 @@ _QT = TypeVar('_QT', dquat, quat)
 _NF32QT = TypeVar('_NF32QT', bound=dquat)
 
 bool_ = ctypes.c_bool
+c_bool = ctypes.c_bool
+c_double = ctypes.c_double
+c_float = ctypes.c_float
 c_int16 = ctypes.c_int16
 int16 = ctypes.c_int16
 c_int32 = ctypes.c_int32
@@ -17083,6 +17088,17 @@ def intBitsToFloat(x: glm_typing.I32Vector4, /) -> vec4: ...
 def intBitsToFloat(x: glm_typing.I32Vector1, /) -> vec1: ...
 
 @overload
+def isfinite(x: glm_typing.Number, /) -> bool: ...
+@overload
+def isfinite(x: glm_typing.FDAnyVector1, /) -> bvec1: ...
+@overload
+def isfinite(x: glm_typing.FDAnyVector2, /) -> bvec2: ...
+@overload
+def isfinite(x: glm_typing.FDAnyVector3, /) -> bvec3: ...
+@overload
+def isfinite(x: glm_typing.FDAnyVector4, /) -> bvec4: ...
+
+@overload
 def isinf(x: glm_typing.Number, /) -> bool: ...
 @overload
 def isinf(x: glm_typing.FDAnyVector1, /) -> bvec1: ...
@@ -17921,7 +17937,13 @@ def atan(y_over_x: glm_typing.F32Vector3, /) -> vec3: ...
 @overload
 def atan(y_over_x: glm_typing.F32Vector4, /) -> vec4: ...
 @overload
-def atan(y_over_x: _NF32DFVT, /) -> _NF32DFVT: ...
+def atan(y_over_x: glm_typing.D64Vec1, /) -> dvec1: ...
+@overload
+def atan(y_over_x: glm_typing.D64Vec2, /) -> dvec2: ...
+@overload
+def atan(y_over_x: glm_typing.D64Vec3, /) -> dvec3: ...
+@overload
+def atan(y_over_x: glm_typing.D64Vec4, /) -> dvec4: ...
 @overload
 def atan(y: glm_typing.Number, x: glm_typing.Number, /) -> float: ...
 @overload
@@ -17933,7 +17955,15 @@ def atan(y: glm_typing.F32Vector3, x: glm_typing.F32Vector3, /) -> vec3: ...
 @overload
 def atan(y: glm_typing.F32Vector4, x: glm_typing.F32Vector4, /) -> vec4: ...
 @overload
-def atan(y: _NF32DFVT, x: _NF32DFVT, /) -> _NF32DFVT: ...
+def atan(y: glm_typing.D64Vec1, x: glm_typing.D64Vec1, /) -> dvec1: ...
+@overload
+def atan(y: glm_typing.D64Vec2, x: glm_typing.D64Vec2, /) -> dvec2: ...
+@overload
+def atan(y: glm_typing.D64Vec3, x: glm_typing.D64Vec3, /) -> dvec3: ...
+@overload
+def atan(y: glm_typing.D64Vec4, x: glm_typing.D64Vec4, /) -> dvec4: ...
+
+atan2 = atan
 
 @overload
 def atanh(x: glm_typing.Number, /) -> float: ...
@@ -18232,6 +18262,8 @@ def if_else(b: Any, x: Any, y: Any, /) -> Any: ...
 def inv(a: Any, /) -> Any: ...
 
 def lshift(a: Any, b: Any, /) -> Any: ...
+
+def mod(a: Any, b: Any, /) -> Any: ...
 
 def mul(a: Any, b: Any, /) -> Any: ...
 
@@ -19011,11 +19043,17 @@ def packUnorm1x16(v: float, /) -> int: ...
 
 def packUnorm1x5_1x6_1x5(v: glm_typing.F32Vector3, /) -> int: ...
 
+def packUnorm1x8(v: float, /) -> int: ...
+
+def packUnorm2x3_1x2(v: glm_typing.F32Vector3, /) -> int: ...
+
 def packUnorm2x4(v: glm_typing.F32Vector2, /) -> int: ...
 
 def packUnorm2x8(v: glm_typing.F32Vector2, /) -> int: ...
 
 def packUnorm3x10_1x2(v: glm_typing.F32Vector4, /) -> int: ...
+
+def packUnorm3x5_1x1(v: glm_typing.F32Vector4, /) -> int: ...
 
 def packUnorm4x16(v: glm_typing.F32Vector4, /) -> int: ...
 
@@ -19035,6 +19073,8 @@ def unpackHalf(v: glm_typing.U16Vector3, /) -> vec3: ...
 def unpackHalf(v: glm_typing.U16Vector4, /) -> vec4: ...
 
 def unpackHalf1x16(p: int, /) -> float: ...
+
+def unpackHalf4x16(p: glm_typing.Number, /) -> vec4: ...
 
 def unpackI3x10_1x2(p: int, /) -> ivec4: ...
 
@@ -19867,6 +19907,33 @@ def rotateZ(v: glm_typing.F32Vector4, angle: glm_typing.Number) -> vec4: ...
 @overload
 def rotateZ(v: _NF32DFV4T, angle: glm_typing.Number) -> _NF32DFV4T: ...
 
+@overload
+def saturate(x: glm_typing.Number, /) -> float: ...
+@overload
+def saturate(x: glm_typing.F32Vector2, /) -> vec2: ...
+@overload
+def saturate(x: glm_typing.F32Vector3, /) -> vec3: ...
+@overload
+def saturate(x: glm_typing.F32Vector4, /) -> vec4: ...
+@overload
+def saturate(x: glm_typing.D64Vec2, /) -> dvec2: ...
+@overload
+def saturate(x: glm_typing.D64Vec3, /) -> dvec3: ...
+@overload
+def saturate(x: glm_typing.D64Vec4, /) -> dvec4: ...
+
+@overload
+def quat_to_vec4(q: quat, /) -> vec4: ...
+@overload
+def quat_to_vec4(q: dquat, /) -> dvec4: ...
+
+@overload
+def vec4_to_quat(v: vec4, /) -> quat: ...
+@overload
+def vec4_to_quat(v: dvec4, /) -> dquat: ...
+
+def silence(warning_id: int, /) -> None: ...
+
 __all__ = [
     'abs',
     'acos',
@@ -19888,6 +19955,7 @@ __all__ = [
     'asin',
     'asinh',
     'atan',
+    'atan2',
     'atanh',
     'axis',
     'ballRand',
@@ -19900,6 +19968,9 @@ __all__ = [
     'bvec2',
     'bvec3',
     'bvec4',
+    'c_bool',
+    'c_double',
+    'c_float',
     'c_int16',
     'c_int32',
     'c_int64',
@@ -20107,6 +20178,7 @@ __all__ = [
     'inverseTranspose',
     'inversesqrt',
     'iround',
+    'isfinite',
     'isinf',
     'isnan',
     'ivec1',
@@ -20122,6 +20194,7 @@ __all__ = [
     'lerp',
     'lessThan',
     'lessThanEqual',
+    'license',
     'linearRand',
     'ln_ln_two',
     'ln_ten',
@@ -20167,6 +20240,7 @@ __all__ = [
     'max',
     'min',
     'mix',
+    'mod',
     'modf',
     'mul',
     'mvec2',
@@ -20224,10 +20298,13 @@ __all__ = [
     'packUnorm',
     'packUnorm1x16',
     'packUnorm1x5_1x6_1x5',
+    'packUnorm1x8',
     'packUnorm2x16',
+    'packUnorm2x3_1x2',
     'packUnorm2x4',
     'packUnorm2x8',
     'packUnorm3x10_1x2',
+    'packUnorm3x5_1x1',
     'packUnorm4x16',
     'packUnorm4x4',
     'packUnorm4x8',
@@ -20266,6 +20343,7 @@ __all__ = [
     'quatLookAtLH',
     'quatLookAtRH',
     'quat_cast',
+    'quat_to_vec4',
     'radians',
     'reflect',
     'refract',
@@ -20288,6 +20366,7 @@ __all__ = [
     'roundPowerOfTwo',
     'row',
     'rshift',
+    'saturate',
     'scale',
     'scale_slow',
     'sec',
@@ -20296,6 +20375,7 @@ __all__ = [
     'shearX',
     'shearY',
     'sign',
+    'silence',
     'simplex',
     'sin',
     'sinh',
@@ -20377,6 +20457,7 @@ __all__ = [
     'unpackHalf',
     'unpackHalf1x16',
     'unpackHalf2x16',
+    'unpackHalf4x16',
     'unpackI3x10_1x2',
     'unpackInt2x16',
     'unpackInt2x32',
@@ -20422,7 +20503,9 @@ __all__ = [
     'vec2',
     'vec3',
     'vec4',
+    'vec4_to_quat',
+    'version',
     'xor',
     'yaw',
-    'zero'
+    'zero',
 ]
