@@ -3678,7 +3678,7 @@ def test_array_matmul():
 def test_stubs_all():
     import ast, os
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    for stub_path in ("pyglm/__init__.pyi", "pyglm-stubs/glm/__init__.pyi"):
+    for stub_path in ("pyglm-stubs/glm.pyi",):
         with open(os.path.join(root, stub_path), "r") as f:
             tree = ast.parse(f.read())
         defined = set()
