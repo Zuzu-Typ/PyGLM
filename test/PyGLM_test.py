@@ -532,6 +532,16 @@ def test_vec3_types():
     for args in gen_args("#uV3V4_V3NV2_V3V2N"):
         fassert(type(args[0]), args[1:])
 
+def test_dvec3_sequence_precision():
+    values = (1000000.1234, 20000000.1234, 3000000.1234)
+    assert glm.dvec3(list(values)).to_tuple() == values
+    assert glm.dvec3(values).to_tuple() == values
+
+
+def test_vec3_sequence_uses_float_precision():
+    values = (1000000.1234, 20000000.1234, 3000000.1234)
+    assert glm.vec3(values).to_tuple() == (1000000.125, 20000000.0, 3000000.0)
+
 ## vec4
 def test_vec4_types():
     for args in gen_args("#u-_N_NNNN_V4"):
@@ -559,6 +569,10 @@ def test_mat_types():
     for args in gen_args("Q__F"):
         fassert(glm.dmat3, args)
         fassert(glm.dmat4, args)
+
+def test_dmat2_sequence_precision():
+    columns = ((1000000.1234, 20000000.1234), (3000000.1234, 1.0000000001))
+    assert glm.dmat2(columns).to_tuple() == columns
 
 ## quat
 def test_quat_types():

@@ -274,6 +274,7 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 			}
 			else {
 				dtype = DType::FLOAT;
+				originalFloatValue = value;
 				allocate(sizeof(float));
 				*((float*)data) = static_cast<float>(value);
 			}
@@ -376,7 +377,7 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 		case DType::DOUBLE:
 			return *(double*)data;
 		case DType::FLOAT:
-			return static_cast<double>(*(float*)data);
+			return originalFloatValue;
 		case DType::INT32:
 			return static_cast<double>(*(long*)data);
 		case DType::INT64:
@@ -581,6 +582,9 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	}
 
 private:
+	// A Python float classified as FLOAT can still have a double destination.
+	double originalFloatValue = 0.0;
+
 	void allocate(size_t size) {
 		data = PyMem_Malloc(size);
 		needsToBeFreed = true;
