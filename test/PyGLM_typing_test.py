@@ -410,6 +410,80 @@ def test_arrays_and_ctypes() -> None:
     assert_type(zeros[0], glm.dmat2x2)
 
 
+def test_array_reinterpret_cast() -> None:
+    vectors = glm.array(glm.vec3(1, 2, 3), glm.vec3(4, 5, 6))
+    scalars = vectors.reinterpret_cast(ctypes.c_float)
+    restored = scalars.reinterpret_cast(glm.vec3)
+    if TYPE_CHECKING:
+        assert_type(scalars, glm.array[ctypes.c_float])
+        assert_type(restored, glm.array[glm.vec3])
+    assert_type(scalars[0], float)
+    assert_type(restored[0], glm.vec3)
+    assert scalars.element_type is ctypes.c_float
+    assert scalars.to_tuple() == (1, 2, 3, 4, 5, 6)
+    assert restored.to_list() == vectors.to_list()
+    assert scalars.address == restored.address == vectors.address
+
+    with pytest.raises(TypeError):
+        scalars.reinterpret_cast(str)  # type: ignore[type-var]
+
+
+def test_pointer_factories_preserve_element_types() -> None:
+    # Keep the source objects alive while reading pointers to their storage.
+    float_vector = glm.vec3(1, 2, 3)
+    double_vector = glm.dvec3(1, 2, 3)
+    signed_vector = glm.ivec3(1, 2, 3)
+    narrow_vector = glm.u16vec2(1, 2)
+    boolean_vector = glm.bvec4(True, False, True, False)
+
+    double_pointer = glm.value_ptr(double_vector)
+    signed_pointer = glm.value_ptr(signed_vector)
+    assert_type(double_pointer.contents, ctypes.c_double)
+    assert double_pointer[1] == 2.0
+    round_tripped = glm.make_vec3(double_pointer)
+    assert_type(round_tripped, glm.dvec3)
+    assert round_tripped == double_vector
+    assert_type(glm.make_vec3(glm.value_ptr(float_vector)), glm.vec3)
+    assert_type(glm.make_vec3(signed_pointer), glm.ivec3)
+    assert_type(glm.make_vec2(glm.value_ptr(narrow_vector)), glm.u16vec2)
+    assert_type(glm.make_vec4(glm.value_ptr(boolean_vector)), glm.bvec4)
+
+    matrix = glm.mat2x3(1)
+    double_matrix = glm.dmat3(1)
+    integer_matrix = glm.imat2(1)
+    unsigned_matrix = glm.umat3x2(1)
+    assert_type(glm.make_mat2x3(glm.value_ptr(matrix)), glm.mat2x3)
+    assert_type(glm.make_mat3(glm.value_ptr(double_matrix)), glm.dmat3x3)
+    assert_type(glm.make_mat2(glm.value_ptr(integer_matrix)), glm.imat2x2)
+    assert_type(glm.make_mat3x2(glm.value_ptr(unsigned_matrix)), glm.umat3x2)
+
+    quaternion = glm.quat(1, 2, 3, 4)
+    double_quaternion = glm.dquat(1, 2, 3, 4)
+    assert_type(glm.make_quat(glm.value_ptr(quaternion)), glm.quat)
+    assert_type(glm.make_quat(glm.value_ptr(double_quaternion)), glm.dquat)
+    assert glm.make_quat(glm.value_ptr(double_quaternion)) == double_quaternion
+
+    with pytest.raises(TypeError):
+        glm.make_vec3(ctypes.c_void_p())  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        glm.make_quat(signed_pointer)  # type: ignore[arg-type]
+
+
+def test_from_bytes_is_available_on_owning_vectors() -> None:
+    matrix = glm.mat3(1)
+    column_bytes = matrix[0].to_bytes()
+    assert_type(glm.vec3.from_bytes(column_bytes), glm.vec3)
+
+    with pytest.raises(AttributeError):
+        glm.mvec3.from_bytes(column_bytes)  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        glm.dmvec4.from_bytes(column_bytes)  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        glm.imvec2.from_bytes(column_bytes)  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        glm.umvec3.from_bytes(column_bytes)  # type: ignore[attr-defined]
+
+
 def test_typing_aliases_as_parameters() -> None:
     def unit(value: glm_typing.F32Vector3) -> glm.vec3:
         return glm.normalize(value)
