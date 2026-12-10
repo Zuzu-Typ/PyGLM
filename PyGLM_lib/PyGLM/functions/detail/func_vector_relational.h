@@ -46,7 +46,6 @@ equal(PyObject*, PyObject* args) {
 	if (arg3 == NULL) {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_ALL | PyGLM_SHAPE_ALL | PyGLM_DT_ALL);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_ALL | PyGLM_SHAPE_ALL | PyGLM_DT_ALL);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -504,7 +503,6 @@ equal(PyObject*, PyObject* args) {
 		}
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -646,7 +644,6 @@ equal(PyObject*, PyObject* args) {
 		}
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_T_QUA | PyGLM_SHAPE_NxM | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_T_QUA | PyGLM_SHAPE_NxM | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -798,7 +795,6 @@ equal(PyObject*, PyObject* args) {
 		glm::vec<1, int> o3 = PyGLM_Vec_PTI_Get2(1, int, arg3);
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -817,7 +813,6 @@ equal(PyObject*, PyObject* args) {
 		glm::vec<2, int> o3 = PyGLM_Vec_PTI_Get2(2, int, arg3);
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_2 | PyGLM_SHAPE_2xM | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_2 | PyGLM_SHAPE_2xM | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyGLM_Vec_PTI_Check1(2, float, arg2)) {
 			glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg1);
 			glm::vec<2, float> o2 = PyGLM_Vec_PTI_Get1(2, float, arg2);
@@ -867,7 +862,6 @@ equal(PyObject*, PyObject* args) {
 		glm::vec<3, int> o3 = PyGLM_Vec_PTI_Get2(3, int, arg3);
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_3 | PyGLM_SHAPE_3xM | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_3 | PyGLM_SHAPE_3xM | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(3, float, arg1) && PyGLM_Vec_PTI_Check1(3, float, arg2)) {
 			glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg1);
 			glm::vec<3, float> o2 = PyGLM_Vec_PTI_Get1(3, float, arg2);
@@ -917,7 +911,6 @@ equal(PyObject*, PyObject* args) {
 		glm::vec<4, int> o3 = PyGLM_Vec_PTI_Get2(4, int, arg3);
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_4 | PyGLM_SHAPE_4xM | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_4 | PyGLM_SHAPE_4xM | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(4, float, arg1) && PyGLM_Vec_PTI_Check1(4, float, arg2)) {
 			glm::vec<4, float> o = PyGLM_Vec_PTI_Get0(4, float, arg1);
 			glm::vec<4, float> o2 = PyGLM_Vec_PTI_Get1(4, float, arg2);
@@ -965,7 +958,6 @@ equal(PyObject*, PyObject* args) {
 
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 	PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
-	PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 
 	if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2) && PyGLM_Vec_PTI_Check2(1, float, arg3)) {
 		glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
@@ -1151,7 +1143,6 @@ notEqual(PyObject*, PyObject* args) {
 	if (arg3 == NULL) {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_ALL);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_ALL);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -1609,7 +1600,6 @@ notEqual(PyObject*, PyObject* args) {
 		}
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -1751,7 +1741,6 @@ notEqual(PyObject*, PyObject* args) {
 		}
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_T_QUA | PyGLM_SHAPE_NxM | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_T_QUA | PyGLM_SHAPE_NxM | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyGLM_Vec_PTI_Check1(2, float, arg2)) {
 			glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg1);
 			glm::vec<2, float> o2 = PyGLM_Vec_PTI_Get1(2, float, arg2);
@@ -1892,7 +1881,6 @@ notEqual(PyObject*, PyObject* args) {
 			glm::vec<2, int> o3 = PyGLM_Vec_PTI_Get2(2, int, arg3);
 			PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_2 | PyGLM_SHAPE_2xM | PyGLM_DT_FD);
 			PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_2 | PyGLM_SHAPE_2xM | PyGLM_DT_FD);
-			PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 			if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyGLM_Vec_PTI_Check1(2, float, arg2)) {
 				glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg1);
 				glm::vec<2, float> o2 = PyGLM_Vec_PTI_Get1(2, float, arg2);
@@ -1942,7 +1930,6 @@ notEqual(PyObject*, PyObject* args) {
 		glm::vec<3, int> o3 = PyGLM_Vec_PTI_Get2(3, int, arg3);
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_3 | PyGLM_SHAPE_3xM | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_3 | PyGLM_SHAPE_3xM | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(3, float, arg1) && PyGLM_Vec_PTI_Check1(3, float, arg2)) {
 			glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg1);
 			glm::vec<3, float> o2 = PyGLM_Vec_PTI_Get1(3, float, arg2);
@@ -1992,7 +1979,6 @@ notEqual(PyObject*, PyObject* args) {
 		glm::vec<4, int> o3 = PyGLM_Vec_PTI_Get2(4, int, arg3);
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_4 | PyGLM_SHAPE_4xM | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_4 | PyGLM_SHAPE_4xM | PyGLM_DT_FD);
-		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(4, float, arg1) && PyGLM_Vec_PTI_Check1(4, float, arg2)) {
 			glm::vec<4, float> o = PyGLM_Vec_PTI_Get0(4, float, arg1);
 			glm::vec<4, float> o2 = PyGLM_Vec_PTI_Get1(4, float, arg2);
@@ -2040,7 +2026,6 @@ notEqual(PyObject*, PyObject* args) {
 
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 	PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
-	PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 
 	if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2) && PyGLM_Vec_PTI_Check2(1, float, arg3)) {
 		glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);

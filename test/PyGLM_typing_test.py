@@ -9,7 +9,7 @@ import sys
 import warnings
 from importlib.metadata import distribution
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Literal, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Callable, Literal, get_args, get_origin
 
 import pytest
 
@@ -283,14 +283,7 @@ def test_geometry_and_scalar_overloads() -> None:
     assert_type(glm.normalize(glm.mat3(1)[0]), glm.vec3)
     assert_type(glm.normalize(glm.dmat3(1)[0]), glm.dvec3)
     assert_type(glm.cross((1, 0, 0), (0, 1, 0)), glm.vec3)
-    untyped_cross = glm.cross((0.1, 0, 0), (0, 1, 0))
-    if TYPE_CHECKING:
-        assert_type(untyped_cross, Union[glm.vec3, glm.dvec3])
-    else:
-        assert_type(untyped_cross, glm.vec3)
     assert_type(glm.cross(glm.dvec3(1, 0, 0), glm.dvec3(0, 1, 0)), glm.dvec3)
-    assert_type(glm.cross((0.1, 0, 0), glm.dvec3(0, 1, 0)), glm.dvec3)
-    assert_type(glm.cross(glm.vec3(0, 1, 0), (0.1, 0, 0)), glm.vec3)
     assert_type(glm.dot(glm.dvec2(1, 2), glm.dvec2(3, 4)), float)
     assert_type(glm.length(glm.vec2(3, 4)), float)
     assert_type(glm.distance((1, 2, 3), (3, 4, 5)), float)
@@ -338,8 +331,6 @@ def test_compatibility_functions() -> None:
     assert_type(glm.atan(double_column), glm.dvec2)
     assert_type(glm.atan2(double_column), glm.dvec2)
     assert_type(glm.atan2(double_column, glm.dvec2(1)), glm.dvec2)
-    assert_type(glm.atan2(glm.dvec2(1), (1, 2)), glm.dvec2)
-    assert_type(glm.atan2((1, 2), glm.dvec2(1)), glm.dvec2)
     assert_type(glm.atan2(glm.dvec4(1), glm.dvec4(2)), glm.dvec4)
 
     assert_type(glm.isfinite(float("inf")), bool)
@@ -396,7 +387,7 @@ def test_remainder_and_warning_control() -> None:
 
 def test_rejected_compatibility_and_conversion_arguments() -> None:
     with pytest.raises(TypeError):
-        glm.atan2(glm.dvec2(1), glm.vec2(1, 2))  # type: ignore[call-overload]
+        glm.atan2(glm.dvec2(1), (1, 2))  # type: ignore[call-overload]
     with pytest.raises(TypeError):
         glm.isfinite(glm.quat())  # type: ignore[call-overload]
     with pytest.raises(TypeError):
