@@ -1,6 +1,9 @@
 import glm, sys, random, time, copy, re, math, ctypes
 
 from collections import OrderedDict
+import tracemalloc
+
+import pytest
 
 glm.silence(0)
 
@@ -1251,6 +1254,61 @@ def test_copy():
     arr = glm.array(glm.mat4(), glm.mat4(2))
     assert copy.copy(arr) == arr, arr
     assert copy.deepcopy(arr) == arr, arr
+def assert_no_retained_allocations(operation):
+    # Warm the allocator before measuring live blocks after the results are discarded.
+    for _ in range(32):
+        operation()
+
+    tracing = tracemalloc.is_tracing()
+    if not tracing:
+        tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        for _ in range(2048):
+            operation()
+        retained = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+
+    # Allow small amounts of runtime bookkeeping while catching a leak per call.
+    assert retained < 8192, f"{retained} bytes retained after 2048 calls"
+
+
+@pytest.mark.parametrize("copier", [copy.copy, copy.deepcopy])
+@pytest.mark.parametrize("make_value", [
+    lambda: glm.dvec3(1, 2, 3),
+    lambda: glm.dmat3(2),
+    lambda: glm.dquat(1, 2, 3, 4),
+    lambda: glm.array(glm.dvec3(1, 2, 3)),
+    lambda: glm.dmat3(3)[0],
+], ids=["vector", "matrix", "quaternion", "array", "matrix-column-view"])
+def test_copy_releases_temporaries(copier, make_value):
+    value = make_value()
+    result = copier(value)
+    assert result is not value
+    assert result.to_list() == value.to_list()
+
+    assert_no_retained_allocations(lambda: copier(value))
+
+
+@pytest.mark.parametrize("make_value", [
+    lambda: glm.dvec3(1, 2, 3),
+    lambda: glm.dmat3(3)[0],
+], ids=["vector", "matrix-column-view"])
+def test_deepcopy_memo(make_value):
+    value = make_value()
+    memo = {}
+    result = value.__deepcopy__(memo)
+    assert memo[id(value)] is result
+
+    first, second = copy.deepcopy([value, value])
+    assert first is second
+    assert type(first) is glm.dvec3
+    first.x = -1
+    assert value.x != first.x
+
+
 #/copy module #
 
 # to_list #
@@ -1279,6 +1337,24 @@ def test_to_tuple():
 
     arr = glm.array(glm.mat4(), glm.mat4(2))
     assert arr.to_tuple() == (glm.mat4(), glm.mat4(2))
+@pytest.mark.parametrize("make_value", [
+    lambda: glm.dvec3(1, 2, 3),
+    lambda: glm.dmat3(3)[0],
+    lambda: glm.dquat(1, 2, 3, 4),
+], ids=["vector", "matrix-column-view", "quaternion"])
+def test_to_tuple_releases_components(make_value):
+    value = make_value()
+    assert_no_retained_allocations(value.to_tuple)
+
+
+def test_array_getstate_releases_temporaries():
+    value = glm.array(glm.dvec3(1, 2, 3))
+    state = value.__getstate__()
+    assert state[0] == value.to_tuple()
+    assert state[-1] is value.element_type
+    assert_no_retained_allocations(value.__getstate__)
+
+
 #/to_tuple #
 
 # to/from_bytes #
