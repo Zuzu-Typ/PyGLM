@@ -18,14 +18,12 @@ generic_to_bytes(PyObject* self, PyObject*) {
 
 static PyObject*
 generic_copy(PyObject* self, PyObject*) {
-	return PyObject_Call((PyObject*)(self->ob_type), PyTuple_Pack(1, self), NULL);
+	return PyObject_CallOneArg((PyObject*)Py_TYPE(self), self);
 }
 
 static PyObject*
 generic_deepcopy(PyObject* self, PyObject* memo) {
-	PyObject* copy = generic_copy(self, NULL);
-	PyDict_SetItem(memo, PyLong_FromVoidPtr((void*)self), copy);
-	return copy;
+	return memoize_copy(self, memo, generic_copy(self, NULL));
 }
 
 static PyObject*
