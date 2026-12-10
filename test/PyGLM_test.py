@@ -535,6 +535,49 @@ def test_vec3_types():
     for args in gen_args("#uV3V4_V3NV2_V3V2N"):
         fassert(type(args[0]), args[1:])
 
+def test_dvec_sequence_precision():
+    values = (1000000.1234, 20000000.1234, 3000000.1234, 1.0000000001)
+    for size, vector_type in enumerate((glm.dvec1, glm.dvec2, glm.dvec3, glm.dvec4), 1):
+        components = values[:size]
+        for sequence in (tuple, list):
+            assert vector_type(sequence(components)).to_tuple() == components
+
+    mixed = (16777217, 0.1, False, -0.0)
+    converted = glm.dvec4(mixed).to_tuple()
+    assert converted == (16777217.0, 0.1, 0.0, -0.0)
+    assert math.copysign(1, converted[-1]) == -1
+
+
+def test_vec_sequence_uses_float_precision():
+    values = (1000000.1234, 20000000.1234, 3000000.1234, 1.0000000001)
+    rounded = (1000000.125, 20000000.0, 3000000.0, 1.0)
+    for size, vector_type in enumerate((glm.vec1, glm.vec2, glm.vec3, glm.vec4), 1):
+        assert vector_type(values[:size]).to_tuple() == rounded[:size]
+
+
+def test_integer_vector_sequence_float_rounding():
+    for vector_type, value, rounded in (
+        (glm.i8vec2, -63.9999999, -64),
+        (glm.u8vec2, 63.9999999, 64),
+        (glm.i16vec2, -255.9999999, -256),
+        (glm.u16vec2, 255.9999999, 256),
+        (glm.ivec2, -16777217.0, -16777216),
+        (glm.uvec2, 16777217.0, 16777216),
+        (glm.i64vec2, -16777217.0, -16777216),
+        (glm.u64vec2, 16777217.0, 16777216),
+    ):
+        for sequence in (tuple, list):
+            assert vector_type(sequence((value, 42))).to_tuple() == (rounded, 42)
+
+    assert glm.i64vec2((-(2**53 + 1), 2**53 + 1)).to_tuple() == (-(2**53 + 1), 2**53 + 1)
+    assert glm.u64vec2([2**63 + 1, 2**64 - 1]).to_tuple() == (2**63 + 1, 2**64 - 1)
+
+
+def test_boolean_vector_sequence_conversion():
+    values = (0.0, -0.0, 0.25, 2.0**-150)
+    assert glm.bvec4(values).to_tuple() == (False, False, True, True)
+
+
 ## vec4
 def test_vec4_types():
     for args in gen_args("#u-_N_NNNN_V4"):
@@ -562,6 +605,10 @@ def test_mat_types():
     for args in gen_args("Q__F"):
         fassert(glm.dmat3, args)
         fassert(glm.dmat4, args)
+
+def test_dmat2_sequence_precision():
+    columns = ((1000000.1234, 20000000.1234), (3000000.1234, 1.0000000001))
+    assert glm.dmat2(columns).to_tuple() == columns
 
 ## quat
 def test_quat_types():
