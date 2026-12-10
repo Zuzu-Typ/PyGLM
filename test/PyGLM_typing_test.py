@@ -9,7 +9,7 @@ import sys
 import warnings
 from importlib.metadata import distribution
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Literal, get_args, get_origin
+from typing import TYPE_CHECKING, Callable, Literal, Union, get_args, get_origin
 
 import pytest
 
@@ -226,7 +226,7 @@ def test_geometry_and_scalar_overloads() -> None:
     assert_type(glm.cross((1, 0, 0), (0, 1, 0)), glm.vec3)
     untyped_cross = glm.cross((0.1, 0, 0), (0, 1, 0))
     if TYPE_CHECKING:
-        assert_type(untyped_cross, glm.vec3 | glm.dvec3)
+        assert_type(untyped_cross, Union[glm.vec3, glm.dvec3])
     else:
         assert_type(untyped_cross, glm.vec3)
     assert_type(glm.cross(glm.dvec3(1, 0, 0), glm.dvec3(0, 1, 0)), glm.dvec3)
