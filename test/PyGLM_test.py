@@ -3200,6 +3200,78 @@ def test_shared_overloads_use_typed_double_operands():
     assert result == glm.angleAxis(0.5, glm.dvec3(*axis))
 
 
+def test_sequence_float_conversion_boundaries():
+    values = (0.0, -0.0, float("inf"), float("nan"))
+    converted = glm.dvec4(values).to_tuple()
+    assert math.copysign(1, converted[0]) == 1
+    assert math.copysign(1, converted[1]) == -1
+    assert converted[2] == float("inf")
+    assert math.isnan(converted[3])
+    assert glm.bvec3((0.0, -0.0, 2.0**-150)).to_tuple() == (False, False, True)
+
+    for vector_type, value in (
+        (glm.i8vec2, 63.9999999), (glm.u8vec2, 63.9999999),
+        (glm.i16vec2, 255.9999999), (glm.u16vec2, 255.9999999),
+        (glm.ivec2, 16777217.0), (glm.uvec2, 16777217.0),
+        (glm.i64vec2, 16777217.0), (glm.u64vec2, 16777217.0),
+    ):
+        assert vector_type((value, 0.0)).to_tuple() == (int(value), 0)
+
+    maximum = (2.0 - 2.0**-23) * 2.0**127
+    for value, vector_type in ((maximum, glm.vec3), (-maximum, glm.vec3),
+                               (2.0**128, glm.dvec3), (-2.0**128, glm.dvec3)):
+        result = glm.cross((value, 0, 0), (0, 1, 0))
+        assert type(result) is vector_type
+        assert result.z == value
+
+
+def test_mixed_sequence_overloads_match_explicit_double():
+    xy = (0.1, 0.2)
+    uv = (0.5, 0.75)
+    dxy, duv = glm.dvec2(xy), glm.dvec2(uv)
+    up = (0, 1, 0)
+    dup, dz = glm.dvec3(up), glm.dvec3(0, 0, 1)
+    identity = glm.dmat4(1)
+    viewport = (0, 0, 10, 10)
+    dviewport = glm.dvec4(viewport)
+    matrix = ((0.1, 0), (0, 0.2))
+    identity2 = glm.dmat2(1)
+    cases = [
+        (glm.pow, (xy, duv), (dxy, duv)),
+        (glm.dot, (xy, duv), (dxy, duv)),
+        (glm.outerProduct, (xy, duv), (dxy, duv)),
+        (glm.equal, (xy, dxy), (dxy, dxy)),
+        (glm.notEqual, (xy, dxy), (dxy, dxy)),
+        (glm.epsilonEqual, (xy, duv, 0.1), (dxy, duv, 0.1)),
+        (glm.epsilonNotEqual, (xy, duv, xy), (dxy, duv, dxy)),
+        (glm.pickMatrix, (xy, duv, viewport), (dxy, duv, dviewport)),
+        (glm.project, (up, identity, identity, viewport), (dup, identity, identity, dviewport)),
+        (glm.perlin, (xy, duv), (dxy, duv)),
+        (glm.lerp, (xy, duv, 0.5), (dxy, duv, 0.5)),
+        (glm.slerp, (up, dz, 0.5), (dup, dz, 0.5)),
+        (glm.lxNorm, (up, dz, 2), (dup, dz, 2)),
+        (glm.orientation, (up, dz), (dup, dz)),
+        (glm.translate, (identity, up), (identity, dup)),
+        (glm.scale, (identity, up), (identity, dup)),
+        (glm.rotate_slow, (identity, 0.5, up), (identity, 0.5, dup)),
+        (glm.matrixCompMult, (matrix, identity2), (glm.dmat2(matrix), identity2)),
+        (glm.clamp, (xy, xy, duv), (dxy, dxy, duv)),
+        (glm.mix, (xy, duv, 0.5), (dxy, duv, 0.5)),
+    ]
+    for function in (glm.min, glm.max, glm.fmin, glm.fmax):
+        for count in (1, 2, 3):
+            cases.append((function, (xy,) * count + (duv,), (dxy,) * count + (duv,)))
+
+    for function, mixed, explicit in cases:
+        result = function(*mixed)
+        expected = function(*explicit)
+        assert type(result) is type(expected), function.__name__
+        if hasattr(expected, "to_tuple"):
+            assert result.to_tuple() == expected.to_tuple(), function.__name__
+        else:
+            assert result == expected, function.__name__
+
+
 def test_normalize():
     Normalize1 = glm.normalize(glm.vec3(1, 0, 0))
     Normalize2 = glm.normalize(glm.vec3(2, 0, 0))
