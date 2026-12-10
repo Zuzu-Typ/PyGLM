@@ -267,7 +267,6 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 		}
 		else if (PyFloat_Check(o)) {
 			const double value = PyFloat_AS_DOUBLE(o);
-			// Keep the existing type preference and store the Python float at full precision.
 			if (value > FLT_MAX || (value != 0.0 && value < FLT_MIN && value > -FLT_MIN) || value < -FLT_MAX) {
 				dtype = DType::DOUBLE;
 			}
