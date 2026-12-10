@@ -591,7 +591,7 @@ qua_to_list(qua<T>* self, PyObject*) {
 template<typename T>
 static PyObject*
 qua_to_tuple(qua<T>* self, PyObject*) {
-	return PyTuple_Pack(4,
+	return Py_BuildValue("(NNNN)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type.w),
 		PyGLM_PyObject_FromNumber<T>(self->super_type.x),
 		PyGLM_PyObject_FromNumber<T>(self->super_type.y),

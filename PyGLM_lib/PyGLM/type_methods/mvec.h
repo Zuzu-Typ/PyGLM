@@ -1557,14 +1557,14 @@ mvec4_to_list(mvec<4, T>* self, PyObject*) {
 template<typename T>
 static PyObject*
 mvec1_to_tuple(mvec<1, T>* self, PyObject*) {
-	return PyTuple_Pack(1,
+	return Py_BuildValue("(N)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type->x));
 }
 
 template<typename T>
 static PyObject*
 mvec2_to_tuple(mvec<2, T>* self, PyObject*) {
-	return PyTuple_Pack(2,
+	return Py_BuildValue("(NN)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type->x),
 		PyGLM_PyObject_FromNumber<T>(self->super_type->y));
 }
@@ -1572,7 +1572,7 @@ mvec2_to_tuple(mvec<2, T>* self, PyObject*) {
 template<typename T>
 static PyObject*
 mvec3_to_tuple(mvec<3, T>* self, PyObject*) {
-	return PyTuple_Pack(3,
+	return Py_BuildValue("(NNN)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type->x),
 		PyGLM_PyObject_FromNumber<T>(self->super_type->y),
 		PyGLM_PyObject_FromNumber<T>(self->super_type->z));
@@ -1581,7 +1581,7 @@ mvec3_to_tuple(mvec<3, T>* self, PyObject*) {
 template<typename T>
 static PyObject*
 mvec4_to_tuple(mvec<4, T>* self, PyObject*) {
-	return PyTuple_Pack(4,
+	return Py_BuildValue("(NNNN)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type->x),
 		PyGLM_PyObject_FromNumber<T>(self->super_type->y),
 		PyGLM_PyObject_FromNumber<T>(self->super_type->z),
@@ -1627,7 +1627,5 @@ mvec_copy(PyObject* self, PyObject*) {
 template<int L, typename T>
 static PyObject*
 mvec_deepcopy(PyObject* self, PyObject* memo) {
-	PyObject* copy = mvec_copy<L, T>(self, NULL);
-	PyDict_SetItem(memo, PyLong_FromVoidPtr((void*)self), copy);
-	return copy;
+	return memoize_copy(self, memo, mvec_copy<L, T>(self, NULL));
 }

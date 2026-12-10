@@ -167,6 +167,65 @@ def test_vector_swizzles_and_operators() -> None:
     assert_type(vec, glm.vec3)
 
 
+def test_vector_component_aliases() -> None:
+    color = glm.vec4(1, 2, 3, 4)
+    assert_type(color.r, float)
+    assert_type(color.g, float)
+    assert_type(color.b, float)
+    assert_type(color.a, float)
+    assert_type(color.s, float)
+    assert_type(color.t, float)
+    assert_type(color.q, float)
+    assert_type(color.p, float)
+    assert (color.r, color.g, color.b, color.a) == color.to_tuple()
+    assert (color.s, color.t, color.q, color.p) == color.to_tuple()
+
+    color.a = 5
+    color.q = 6
+    assert color.to_tuple() == (1, 2, 6, 5)
+    assert_type(glm.i64vec1(1).r, int)
+    assert_type(glm.bvec2(True, False).t, bool)
+    with pytest.raises(AttributeError):
+        glm.vec2().b  # type: ignore[attr-defined]
+
+
+def test_vector_swizzle_aliases() -> None:
+    color = glm.vec4(1, 2, 3, 4)
+    assert_type(color.rgb, glm.vec3)
+    assert_type(color.bgra, glm.vec4)
+    assert_type(color.rtpq, glm.vec4)
+    assert color.rgb.to_tuple() == (1, 2, 3)
+    assert color.bgra.to_tuple() == (3, 2, 1, 4)
+    assert color.rtpq.to_tuple() == (1, 2, 4, 3)
+
+    color.bgr = (7, 8, 9)
+    color.rr = glm.vec2(10, 11)
+    assert color.to_tuple() == (11, 8, 7, 4)
+    pair = glm.dvec2(1, 2)
+    assert_type(pair.xxyy, glm.dvec4)
+    pair.gr = 3
+    assert pair.to_tuple() == (3, 3)
+
+    assert_type(glm.u8vec1(5).rxss, glm.u8vec4)
+    assert glm.u8vec1(5).rxss.to_tuple() == (5, 5, 5, 5)
+    assert_type(glm.bvec3(True, False, True).bgr, glm.bvec3)
+    with pytest.raises(AttributeError):
+        pair.rgb  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        color.rgbaa  # type: ignore[attr-defined]
+
+
+def test_matrix_column_swizzle_aliases() -> None:
+    matrix = glm.imat2x3(1, 2, 3, 4, 5, 6)
+    column = matrix[0]
+    assert_type(column.q, int)
+    assert_type(column.qrgt, glm.ivec4)
+    assert column.qrgt.to_tuple() == (3, 1, 2, 2)
+    column.gb = (7, 8)
+    column.r = 9
+    assert matrix[0].to_tuple() == (9, 7, 8)
+
+
 def test_matrix_indexing_and_views() -> None:
     matrix = glm.mat3x2(1, 2, 3, 4, 5, 6)
     assert_type(matrix.length(), Literal[3])

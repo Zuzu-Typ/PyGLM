@@ -6,6 +6,28 @@
 
 #include "number_functions.h"
 
+// Return the owned copy to the caller, or release it if memoization fails.
+static PyObject*
+memoize_copy(PyObject* self, PyObject* memo, PyObject* copy) {
+	if (copy == NULL) {
+		return NULL;
+	}
+
+	PyObject* key = PyLong_FromVoidPtr((void*)self);
+	if (key == NULL) {
+		Py_DECREF(copy);
+		return NULL;
+	}
+
+	int result = PyDict_SetItem(memo, key, copy);
+	Py_DECREF(key);
+	if (result < 0) {
+		Py_DECREF(copy);
+		return NULL;
+	}
+	return copy;
+}
+
 template<int L, typename T>
 static PyObject*
 pack_vec(glm::vec<L, T> value) {

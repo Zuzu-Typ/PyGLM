@@ -2272,14 +2272,14 @@ vec4_to_list(vec<4, T>* self, PyObject*) {
 template<typename T>
 static PyObject*
 vec1_to_tuple(vec<1, T>* self, PyObject*) {
-	return PyTuple_Pack(1,
+	return Py_BuildValue("(N)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type.x));
 }
 
 template<typename T>
 static PyObject*
 vec2_to_tuple(vec<2, T>* self, PyObject*) {
-	return PyTuple_Pack(2,
+	return Py_BuildValue("(NN)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type.x),
 		PyGLM_PyObject_FromNumber<T>(self->super_type.y));
 }
@@ -2287,7 +2287,7 @@ vec2_to_tuple(vec<2, T>* self, PyObject*) {
 template<typename T>
 static PyObject*
 vec3_to_tuple(vec<3, T>* self, PyObject*) {
-	return PyTuple_Pack(3,
+	return Py_BuildValue("(NNN)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type.x),
 		PyGLM_PyObject_FromNumber<T>(self->super_type.y),
 		PyGLM_PyObject_FromNumber<T>(self->super_type.z));
@@ -2296,7 +2296,7 @@ vec3_to_tuple(vec<3, T>* self, PyObject*) {
 template<typename T>
 static PyObject*
 vec4_to_tuple(vec<4, T>* self, PyObject*) {
-	return PyTuple_Pack(4,
+	return Py_BuildValue("(NNNN)",
 		PyGLM_PyObject_FromNumber<T>(self->super_type.x),
 		PyGLM_PyObject_FromNumber<T>(self->super_type.y),
 		PyGLM_PyObject_FromNumber<T>(self->super_type.z),
