@@ -45,6 +45,7 @@ dot_(PyObject*, PyObject* args) {
 	}
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_FD | PyGLM_DT_I);
 	PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_FD | PyGLM_DT_I);
+	PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 	if (PyGLM_PTI_IsVec(0)) {
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			return pack(glm::custom::dot(PyGLM_Vec_PTI_Get0(1, float, arg1), PyGLM_Vec_PTI_Get1(1, float, arg2)));
@@ -181,7 +182,9 @@ PyDoc_STRVAR(cross_docstr,
 	"cross(x: vec3, y: vec3) -> vec3\n"
 	"	Returns the cross product of `x` and `y`.\n"
 	"cross(x: quat, y: quat) -> quat\n"
-	"	Compute a cross product."
+	"	Compute a cross product.\n"
+	"	Tuple and list operands use single precision unless a value exceeds the float32 range "
+	"or an operand is double precision."
 );
 static PyObject*
 cross_(PyObject*, PyObject* args) {
@@ -189,6 +192,7 @@ cross_(PyObject*, PyObject* args) {
 	PyGLM_Arg_Unpack_2O(args, "cross", arg1, arg2);
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_3 | PyGLM_DT_FD);
 	PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_3 | PyGLM_DT_FD);
+	PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 	if (PyGLM_Vec_PTI_Check0(3, float, arg1) && PyGLM_Vec_PTI_Check1(3, float, arg2)) {
 		glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg1);
 		glm::vec<3, float> o2 = PyGLM_Vec_PTI_Get1(3, float, arg2);

@@ -19,6 +19,7 @@ outerProduct_(PyObject*, PyObject* args) {
 	PyGLM_Arg_Unpack_2O(args, "outerProduct", arg1, arg2);
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_FD);
 	PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_FD);
+	PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 	if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyGLM_Vec_PTI_Check1(2, float, arg2)) {
 		glm::vec2 o = PyGLM_Vec_PTI_Get0(2, float, arg1);
 		glm::vec2 o2 = PyGLM_Vec_PTI_Get1(2, float, arg2);

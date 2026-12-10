@@ -21,6 +21,7 @@ epsilonEqual_(PyObject*, PyObject* args) {
 		}
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
+		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec1 o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec1 o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -76,6 +77,7 @@ epsilonEqual_(PyObject*, PyObject* args) {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init2(arg3, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
+		PyGLM_PTI_MatchFloatTypes3(arg1, arg2, arg3);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2) && PyGLM_Vec_PTI_Check2(1, float, arg3)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -144,6 +146,7 @@ epsilonNotEqual_(PyObject*, PyObject* args) {
 		}
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_T_QUA | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
+		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2)) {
 			glm::vec1 o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec1 o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);
@@ -199,6 +202,7 @@ epsilonNotEqual_(PyObject*, PyObject* args) {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 		PyGLM_PTI_Init2(arg3, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
+		PyGLM_PTI_MatchFloatTypes3(arg1, arg2, arg3);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyGLM_Vec_PTI_Check1(1, float, arg2) && PyGLM_Vec_PTI_Check2(1, float, arg3)) {
 			glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
 			glm::vec<1, float> o2 = PyGLM_Vec_PTI_Get1(1, float, arg2);

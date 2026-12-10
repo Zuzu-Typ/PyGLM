@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cfloat>
 #include <climits>
+#include <cmath>
 //#include <functional>
 #include <initializer_list>
+#include <limits>
 
 #include "../compiler_setup.h"
 
@@ -238,6 +241,12 @@ static glm::mat<C, R, T> unpack_mat(PyObject* value);
 template<typename T>
 static glm::qua<T> unpack_qua(PyObject* value);
 
+static bool pythonFloatNeedsDouble(double value) {
+	const double magnitude = std::fabs(value);
+	return std::isfinite(value) &&
+		(magnitude > FLT_MAX || (magnitude > 0.0 && magnitude < std::numeric_limits<float>::denorm_min()));
+}
+
 struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	enum class DType { NONE, BOOL, INT32, INT64, UINT64, FLOAT, DOUBLE };
 
@@ -266,18 +275,10 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 			*((bool*)data) = (o == Py_True) ? true : false;
 		}
 		else if (PyFloat_Check(o)) {
-			double value = PyFloat_AS_DOUBLE(o);
-			if (value > FLT_MAX || (value != 0.0 && value < FLT_MIN && value > - FLT_MIN) || value < - FLT_MAX) { // value doesn't fit in float
-				dtype = DType::DOUBLE;
-				allocate(sizeof(double));
-				*((double*)data) = value;
-			}
-			else {
-				dtype = DType::FLOAT;
-				originalFloatValue = value;
-				allocate(sizeof(float));
-				*((float*)data) = static_cast<float>(value);
-			}
+			const double value = PyFloat_AS_DOUBLE(o);
+			dtype = pythonFloatNeedsDouble(value) ? DType::DOUBLE : DType::FLOAT;
+			allocate(sizeof(double));
+			*static_cast<double*>(data) = value;
 		}
 		else if (PyLong_Check(o)) {
 			int overflow;
@@ -375,9 +376,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	double asDouble() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return *(double*)data;
 		case DType::FLOAT:
-			return originalFloatValue;
+			return *static_cast<const double*>(data);
 		case DType::INT32:
 			return static_cast<double>(*(long*)data);
 		case DType::INT64:
@@ -394,9 +394,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	float asFloat() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<float>(*(double*)data);
 		case DType::FLOAT:
-			return (*(float*)data);
+			return static_cast<float>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<float>(*(long*)data);
 		case DType::INT64:
@@ -413,9 +412,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::i64 asInt64() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::i64>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::i64>(*(float*)data);
+			return static_cast<glm::i64>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::i64>(*(long*)data);
 		case DType::INT64:
@@ -432,9 +430,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::u64 asUint64() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::u64>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::u64>(*(float*)data);
+			return static_cast<glm::u64>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::u64>(*(long*)data);
 		case DType::INT64:
@@ -451,9 +448,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::i32 asInt32() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::i32>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::i32>(*(float*)data);
+			return static_cast<glm::i32>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::i32>(*(long*)data);
 		case DType::INT64:
@@ -470,9 +466,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::u32 asUint32() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::u32>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::u32>(*(float*)data);
+			return static_cast<glm::u32>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::u32>(*(long*)data);
 		case DType::INT64:
@@ -489,9 +484,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::i16 asInt16() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::i16>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::i16>(*(float*)data);
+			return static_cast<glm::i16>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::i16>(*(long*)data);
 		case DType::INT64:
@@ -508,9 +502,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::u16 asUint16() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::u16>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::u16>(*(float*)data);
+			return static_cast<glm::u16>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::u16>(*(long*)data);
 		case DType::INT64:
@@ -527,9 +520,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::i8 asInt8() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::i8>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::i8>(*(float*)data);
+			return static_cast<glm::i8>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::i8>(*(long*)data);
 		case DType::INT64:
@@ -546,9 +538,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	glm::u8 asUint8() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<glm::u8>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<glm::u8>(*(float*)data);
+			return static_cast<glm::u8>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<glm::u8>(*(long*)data);
 		case DType::INT64:
@@ -565,9 +556,8 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	bool asBool() {
 		switch (dtype) {
 		case DType::DOUBLE:
-			return static_cast<bool>(*(double*)data);
 		case DType::FLOAT:
-			return static_cast<bool>(*(float*)data);
+			return static_cast<bool>(*static_cast<const double*>(data));
 		case DType::INT32:
 			return static_cast<bool>(*(long*)data);
 		case DType::INT64:
@@ -582,9 +572,6 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 	}
 
 private:
-	// A Python float classified as FLOAT can still have a double destination.
-	double originalFloatValue = 0.0;
-
 	void allocate(size_t size) {
 		data = PyMem_Malloc(size);
 		needsToBeFreed = true;
@@ -593,6 +580,7 @@ private:
 
 struct PyGLMTypeInfo {
 	int info	= 0;
+	int sequenceTypes = 0;
 	uint8 dataArray[128]; // maximum of 4 * 4 * 8 = 128 bytes of data
 
 	void* data = &dataArray;
@@ -612,6 +600,7 @@ struct PyGLMTypeInfo {
 		isMat = false;
 		isQua = false;
 		info = 0;
+		sequenceTypes = 0;
 
 #if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)
 		if (obj->ob_type != &glmArrayType && PyObject_CheckBuffer(obj)) {
@@ -1433,6 +1422,7 @@ struct PyGLMTypeInfo {
 		} // end of getbuffer checking
 
 		if (PyGLM_TupleOrList_Check(obj)) {
+			sequenceTypes = accepted_types;
 			Py_ssize_t size = PyGLM_TupleOrList_GET_SIZE(obj);
 			
 			if ((accepted_types & PyGLM_SHAPE_1) && (accepted_types & PyGLM_T_ANY_VEC) && size == 1) { // vec1's
@@ -2604,7 +2594,50 @@ static bool get_view_format_equal(char* value) {
 
 enum SourceType {NONE, PyGLM_VEC, PyGLM_MVEC, PyGLM_MAT, PyGLM_QUA, PTI};
 
+struct PyGLMFloatArgument {
+	PyObject* object;
+	SourceType source;
+	PyGLMTypeInfo& typeInfo;
 
+	int floatType() const {
+		if (source == NONE) {
+			return PyFloat_Check(object) && pythonFloatNeedsDouble(PyFloat_AS_DOUBLE(object)) ? PyGLM_DT_DOUBLE : 0;
+		}
+		const int info = source == PTI ? typeInfo.info : ((PyGLMTypeObject*)Py_TYPE(object))->PTI_info;
+		return info & PyGLM_DT_FD;
+	}
+
+	bool canPromote() const {
+		return source == PTI && (typeInfo.info & PyGLM_DT_FLOAT) && (typeInfo.sequenceTypes & PyGLM_DT_DOUBLE);
+	}
+};
+
+static void matchFloatArgumentTypes(std::initializer_list<PyGLMFloatArgument> arguments) {
+	bool requiresDouble = false;
+	bool hasPromotableSequence = false;
+	for (const auto& argument : arguments) {
+		const int type = argument.floatType();
+		if (type == PyGLM_DT_FLOAT) {
+			if (!argument.canPromote()) {
+				return;
+			}
+			hasPromotableSequence = true;
+		}
+		requiresDouble |= type == PyGLM_DT_DOUBLE;
+	}
+	if (!requiresDouble || !hasPromotableSequence) {
+		return;
+	}
+	// Reconvert from the Python sequence so promotion retains its original values.
+	for (const auto& argument : arguments) {
+		if (argument.canPromote()) {
+			argument.typeInfo.init(argument.typeInfo.sequenceTypes & ~PyGLM_DT_FLOAT, argument.object);
+		}
+	}
+}
+
+#define PyGLM_PTI_FloatArg(N, o) {o, sourceType ## N, PTI ## N}
+#define PyGLM_PTI_MatchFloatTypes(...) matchFloatArgumentTypes({__VA_ARGS__})
 
 
 
@@ -2734,6 +2767,7 @@ static inline bool assertAndReturn(bool expr) {
 
 #else
 enum SourceType { NONE, PyGLM_VEC, PyGLM_MVEC, PyGLM_MAT, PyGLM_QUA };
+#define PyGLM_PTI_MatchFloatTypes(...)
 static SourceType sourceType0;
 
 static SourceType sourceType1;
@@ -2788,6 +2822,13 @@ static SourceType sourceType3;
 #define PyGLM_PTI_Init1(o, accepted_types) PyGLM_PTI_InitN(1, o, accepted_types)
 #define PyGLM_PTI_Init2(o, accepted_types) PyGLM_PTI_InitN(2, o, accepted_types)
 #define PyGLM_PTI_Init3(o, accepted_types) PyGLM_PTI_InitN(3, o, accepted_types)
+
+#define PyGLM_PTI_MatchFloatTypes2(a, b) \
+	PyGLM_PTI_MatchFloatTypes(PyGLM_PTI_FloatArg(0, a), PyGLM_PTI_FloatArg(1, b))
+#define PyGLM_PTI_MatchFloatTypes3(a, b, c) \
+	PyGLM_PTI_MatchFloatTypes(PyGLM_PTI_FloatArg(0, a), PyGLM_PTI_FloatArg(1, b), PyGLM_PTI_FloatArg(2, c))
+#define PyGLM_PTI_MatchFloatTypes4(a, b, c, d) \
+	PyGLM_PTI_MatchFloatTypes(PyGLM_PTI_FloatArg(0, a), PyGLM_PTI_FloatArg(1, b), PyGLM_PTI_FloatArg(2, c), PyGLM_PTI_FloatArg(3, d))
 
 
 #define PyGLM_Vec_PTI_Check0(L, T, o) PyGLM_Vec_PTI_CheckN(0, L, T, o)

@@ -161,6 +161,7 @@ translate_(PyObject*, PyObject* args) {
 	else {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_SHAPE_4x4 | PyGLM_DT_NORMAL);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_DT_NORMAL);
+		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Mat_PTI_Check0(4, 4, float, arg1) && PyGLM_Vec_PTI_Check1(3, float, arg2)) {
 			return pack(glm::translate(PyGLM_Mat_PTI_Get0(4, 4, float, arg1), PyGLM_Vec_PTI_Get1(3, float, arg2)));
 		}
@@ -224,6 +225,7 @@ rotate_(PyObject*, PyObject* args) {
 	else if (PyGLM_Number_Check(arg2)) {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_T_QUA | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_SHAPE_4x4 | PyGLM_DT_FD);
 		PyGLM_PTI_Init2(arg3, PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_FD);
+		PyGLM_PTI_MatchFloatTypes(PyGLM_PTI_FloatArg(0, arg1), PyGLM_PTI_FloatArg(2, arg3));
 		if (PyGLM_Mat_PTI_Check0(4, 4, float, arg1) && PyGLM_Vec_PTI_Check2(3, float, arg3)) {
 			glm::mat4x4 m = PyGLM_Mat_PTI_Get0(4, 4, float, arg1);
 			glm::vec3 axis = PyGLM_Vec_PTI_Get2(3, float, arg3);
@@ -240,7 +242,7 @@ rotate_(PyObject*, PyObject* args) {
 			return pack_qua(glm::rotate(q, PyGLM_Number_FromPyObject<float>(arg2), axis));
 		}
 		if (PyGLM_Qua_PTI_Check0(double, arg1) && PyGLM_Vec_PTI_Check2(3, double, arg3)) {
-			glm::dquat q = PyGLM_Qua_PTI_Get0(float, arg1);
+			glm::dquat q = PyGLM_Qua_PTI_Get0(double, arg1);
 			glm::dvec3 axis = PyGLM_Vec_PTI_Get2(3, double, arg3);
 			return pack_qua(glm::rotate(q, PyGLM_Number_FromPyObject<double>(arg2), axis));
 		}
@@ -267,6 +269,7 @@ rotate_slow_(PyObject*, PyObject* args) {
 	PyGLM_Arg_Unpack_3O(args, "rotate_slow", arg1, arg2, arg3);
 	PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_4x4 | PyGLM_DT_FD);
 	PyGLM_PTI_Init2(arg3, PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_FD);
+	PyGLM_PTI_MatchFloatTypes(PyGLM_PTI_FloatArg(0, arg1), PyGLM_PTI_FloatArg(2, arg3));
 	if (PyGLM_Number_Check(arg2)) {
 		if (PyGLM_Mat_PTI_Check0(4, 4, float, arg1) && PyGLM_Vec_PTI_Check2(3, float, arg3)) {
 			glm::mat<4, 4, float> m = PyGLM_Mat_PTI_Get0(4, 4, float, arg1);
@@ -319,6 +322,7 @@ scale_(PyObject*, PyObject* args) {
 	else {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_SHAPE_4x4 | PyGLM_DT_NORMAL);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_DT_NORMAL);
+		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Mat_PTI_Check0(4, 4, float, arg1) && PyGLM_Vec_PTI_Check1(3, float, arg2)) {
 			return pack(glm::scale(PyGLM_Mat_PTI_Get0(4, 4, float, arg1), PyGLM_Vec_PTI_Get1(3, float, arg2)));
 		}

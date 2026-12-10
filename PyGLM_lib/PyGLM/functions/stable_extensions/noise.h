@@ -16,6 +16,7 @@ perlin_(PyObject*, PyObject* args) {
 	if (arg2 != NULL) {
 		PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_FD);
 		PyGLM_PTI_Init1(arg2, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_FD);
+		PyGLM_PTI_MatchFloatTypes2(arg1, arg2);
 		if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyGLM_Vec_PTI_Check1(2, float, arg2)) {
 			PyGLM_Vec_PTI_Assign0(2, float);
 			PyGLM_Vec_PTI_Assign1(2, float);

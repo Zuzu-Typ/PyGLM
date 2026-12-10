@@ -542,6 +542,12 @@ def test_vec3_sequence_uses_float_precision():
     values = (1000000.1234, 20000000.1234, 3000000.1234)
     assert glm.vec3(values).to_tuple() == (1000000.125, 20000000.0, 3000000.0)
 
+
+def test_ivec3_sequence_converts_float_directly_to_int():
+    values = (16777217.0, -16777217.0, 0.0)
+    assert glm.ivec3(values).to_tuple() == glm.ivec3(*values).to_tuple() == (16777217, -16777217, 0)
+
+
 ## vec4
 def test_vec4_types():
     for args in gen_args("#u-_N_NNNN_V4"):
@@ -3119,6 +3125,80 @@ def test_cross():
 
     glm.all(glm.lessThan(glm.abs(Cross1 - glm.vec3(0, 0, 1)), glm.vec3(0.0001)))
     glm.all(glm.lessThan(glm.abs(Cross2 - glm.vec3(0, 0,-1)), glm.vec3(0.0001)))
+
+
+def test_cross_sequence_precision():
+    unit_y = (0, 1, 0)
+    for value, vector_type in (
+        (1, glm.vec3),
+        (0.5, glm.vec3),
+        (2.0**-149, glm.vec3),
+        (0.1, glm.vec3),
+        (1.0 + 2.0**-30, glm.vec3),
+        (2**24 + 1, glm.vec3),
+        (2.0**-150, glm.dvec3),
+        (1e40, glm.dvec3),
+    ):
+        unit_x = (value, 0, 0)
+        expected = vector_type(*unit_x).x
+        result = glm.cross(unit_x, unit_y)
+        assert type(result) is vector_type
+        assert result.to_tuple() == (0, 0, expected)
+        reversed_result = glm.cross(list(unit_y), unit_x)
+        assert type(reversed_result) is vector_type
+        assert reversed_result.to_tuple() == (0, 0, -expected)
+
+
+def test_cross_typed_operand_sets_sequence_precision():
+    unit_x = (1.0 + 2.0**-30, 0, 0)
+    for vector_type, expected in ((glm.vec3, 1.0), (glm.dvec3, unit_x[0])):
+        unit_y = vector_type(0, 1, 0)
+        result = glm.cross(unit_x, unit_y)
+        assert type(result) is vector_type
+        assert result.to_tuple() == (0, 0, expected)
+        reversed_result = glm.cross(unit_y, unit_x)
+        assert type(reversed_result) is vector_type
+        assert reversed_result.to_tuple() == (0, 0, -expected)
+
+
+def test_cross_quaternion_sequence_precision():
+    rhs = (0, 0, 1, 0)
+    for lhs, quaternion_type in (((0, 0.1, 0, 0), glm.quat), ((0, 2.0**-150, 0, 0), glm.dquat)):
+        typed_rhs = quaternion_type(*rhs)
+        expected = glm.cross(quaternion_type(*lhs), typed_rhs)
+        for result in (glm.cross(lhs, rhs), glm.cross(lhs, typed_rhs)):
+            assert type(result) is quaternion_type
+            assert result == expected
+
+
+def test_geometry_sequence_precision():
+    assert type(glm.normalize((0.1, 0.0))) is glm.vec2
+    assert type(glm.normalize((2.0**-149, 1.0))) is glm.vec2
+    assert type(glm.normalize((1e40, 0.0))) is glm.dvec2
+    assert type(glm.normalize(glm.dvec2(0.1, 0.0))) is glm.dvec2
+
+    incoming = (0.1, 0.0)
+    assert type(glm.reflect(incoming, (0, 1))) is glm.vec2
+    result = glm.reflect(incoming, glm.dvec2(0, 1))
+    assert type(result) is glm.dvec2
+    assert result.to_tuple() == incoming
+    result = glm.reflect((1e40, 0.0), (0, 1))
+    assert type(result) is glm.dvec2
+    assert result.to_tuple() == (1e40, 0.0)
+
+
+def test_shared_overloads_use_typed_double_operands():
+    assert type(glm.step(glm.dvec2(0.1, 0), (0, 1))) is glm.dvec2
+    result = glm.smoothstep(glm.dvec2(0), (1, 1), (0.25, 0.5))
+    assert type(result) is glm.dvec2
+    assert result.to_tuple() == (0.15625, 0.5)
+    quaternion = glm.dquat()
+    axis = (0, 1, 0)
+    result = glm.rotate(quaternion, 0.5, axis)
+    assert type(result) is glm.dquat
+    assert result == glm.rotate(quaternion, 0.5, glm.dvec3(*axis))
+    assert result == glm.angleAxis(0.5, glm.dvec3(*axis))
+
 
 def test_normalize():
     Normalize1 = glm.normalize(glm.vec3(1, 0, 0))
