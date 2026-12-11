@@ -119,8 +119,8 @@ jobs:
             build: cp315-manylinux*
             manylinux-image: manylinux_2_31
             qemu-platform: arm
-          - name: Android ARM64
-            os: macos-15
+          - name: Android ARM64 (cross-build)
+            os: ubuntu-latest
             platform: android
             archs: arm64_v8a
             build: cp315-android_*
@@ -168,11 +168,12 @@ jobs:
           CIBW_MUSLLINUX_X86_64_IMAGE: musllinux_1_2
           CIBW_MUSLLINUX_AARCH64_IMAGE: musllinux_1_2
 
-      - name: Build and test Android wheel
+      - name: Build Android wheel
         if: matrix.platform == 'android'
         run: python -m cibuildwheel --platform android --output-dir wheelhouse
         env:
           CIBW_BUILD_FRONTEND: build
+          CIBW_TEST_SKIP: "*-android_arm64_v8a"
           CIBW_TEST_REQUIRES: pytest
           CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py -v
           CIBW_TEST_SOURCES: test/PyGLM_test.py

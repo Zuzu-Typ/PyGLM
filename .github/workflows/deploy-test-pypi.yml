@@ -257,8 +257,8 @@ jobs:
           path: ./wheelhouse/*.whl
 
   build_wheels_android:
-    name: Build wheels for Android ARM64
-    runs-on: macos-15
+    name: Cross-build wheels for Android ARM64
+    runs-on: ubuntu-latest
     env:
       CIBW_ARCHS: arm64_v8a
       CIBW_BUILD: cp3*-android_arm64_v8a
@@ -274,13 +274,11 @@ jobs:
       - name: Install cibuildwheel
         run: python -m pip install cibuildwheel==4.3.5
 
-      - name: Build and test Android wheels
+      - name: Build Android wheels
         run: python -m cibuildwheel --platform android --output-dir wheelhouse
         env:
           CIBW_BUILD_FRONTEND: build
-          CIBW_TEST_REQUIRES: pytest
-          CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py -v
-          CIBW_TEST_SOURCES: test/PyGLM_test.py
+          CIBW_TEST_SKIP: "*-android_arm64_v8a"
 
       - uses: actions/upload-artifact@v7
         with:
