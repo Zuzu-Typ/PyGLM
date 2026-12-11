@@ -2,10 +2,6 @@ name: Test PyGLM deployment builds
 
 on: [push, pull_request, workflow_dispatch]
 
-env:
-  CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
-  CIBW_TEST_COMMAND: pytest "{project}/test/PyGLM_test.py" "{project}/test/PyGLM_typing_test.py" -v
-
 jobs:
   test-build:
     name: ${{ matrix.name }}
@@ -137,7 +133,9 @@ jobs:
     env:
       CIBW_ARCHS: ${{ matrix.archs }}
       CIBW_BUILD: ${{ matrix.build || 'cp315-*' }}
-      CIBW_TEST_REQUIRES: ${{ (matrix.manylinux-image == 'manylinux2014' || matrix.qemu-platform != '') && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
+      CIBW_TEST_REQUIRES: >-
+        ${{ matrix.platform == 'windows' && matrix.archs == 'AMD64' && 'pytest mypy==1.17.1 numpy'
+            || ((matrix.manylinux-image == 'manylinux2014' || matrix.qemu-platform != '') && 'pytest' || 'pytest numpy') }}
 
     steps:
       - uses: actions/checkout@v7
@@ -161,6 +159,10 @@ jobs:
         if: matrix.platform != 'pyodide' && matrix.platform != 'android'
         run: python -m cibuildwheel --platform ${{ matrix.platform }} --output-dir wheelhouse
         env:
+          CIBW_TEST_COMMAND: >-
+            pytest "{project}/test/PyGLM_test.py"
+            ${{ matrix.platform == 'windows' && matrix.archs == 'AMD64' && '"{project}/test/PyGLM_typing_test.py"' || '' }}
+            -v
           CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
           CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
           CIBW_MANYLINUX_RISCV64_IMAGE: manylinux_2_39
@@ -182,8 +184,8 @@ jobs:
         if: matrix.platform == 'pyodide'
         run: python -m cibuildwheel --platform pyodide --output-dir wheelhouse
         env:
-          CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py test/PyGLM_typing_test.py -v
-          CIBW_TEST_SOURCES: test/PyGLM_test.py test/PyGLM_typing_test.py
+          CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py -v
+          CIBW_TEST_SOURCES: test/PyGLM_test.py
 
       - name: Build source distribution
         if: matrix.name == 'manylinux_2_34 x86_64'
