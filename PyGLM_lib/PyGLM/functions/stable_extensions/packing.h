@@ -226,154 +226,154 @@ packSnorm_(PyObject*, PyObject* args) {
 	PyGLM_PTI_Init0(arg2, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 	if (PyGLM_Vec_PTI_Check0(1, float, arg2)) {
 		glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, float, arg2)) {
 		glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, float, arg2)) {
 		glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, float, arg2)) {
 		glm::vec<4, float> o = PyGLM_Vec_PTI_Get0(4, float, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, double, arg2)) {
 		glm::vec<1, double> o = PyGLM_Vec_PTI_Get0(1, double, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, double, arg2)) {
 		glm::vec<2, double> o = PyGLM_Vec_PTI_Get0(2, double, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, double, arg2)) {
 		glm::vec<3, double> o = PyGLM_Vec_PTI_Get0(3, double, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, double, arg2)) {
 		glm::vec<4, double> o = PyGLM_Vec_PTI_Get0(4, double, arg2);
-		if (arg1 == ctypes_int8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT8))
 			return pack(glm::packSnorm<int8>(o));
-		if (arg1 == ctypes_int16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT16))
 			return pack(glm::packSnorm<int16>(o));
-		if (arg1 == ctypes_int32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT32))
 			return pack(glm::packSnorm<int32>(o));
-		if (arg1 == ctypes_int64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::INT64))
 			return pack(glm::packSnorm<int64>(o));
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packSnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packSnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packSnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packSnorm<uint64>(o));
 	}
 	PyGLM_TYPEERROR_2O("invalid argument type for packSnorm(): ", arg1, arg2);
@@ -439,90 +439,90 @@ packUnorm_(PyObject*, PyObject* args) {
 	PyGLM_PTI_Init0(arg2, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 	if (PyGLM_Vec_PTI_Check0(1, float, arg2)) {
 		glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, float, arg2)) {
 		glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, float, arg2)) {
 		glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, float, arg2)) {
 		glm::vec<4, float> o = PyGLM_Vec_PTI_Get0(4, float, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, double, arg2)) {
 		glm::vec<1, double> o = PyGLM_Vec_PTI_Get0(1, double, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, double, arg2)) {
 		glm::vec<2, double> o = PyGLM_Vec_PTI_Get0(2, double, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, double, arg2)) {
 		glm::vec<3, double> o = PyGLM_Vec_PTI_Get0(3, double, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, double, arg2)) {
 		glm::vec<4, double> o = PyGLM_Vec_PTI_Get0(4, double, arg2);
-		if (arg1 == ctypes_uint8)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT8))
 			return pack(glm::packUnorm<uint8>(o));
-		if (arg1 == ctypes_uint16)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT16))
 			return pack(glm::packUnorm<uint16>(o));
-		if (arg1 == ctypes_uint32)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT32))
 			return pack(glm::packUnorm<uint32>(o));
-		if (arg1 == ctypes_uint64)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::UINT64))
 			return pack(glm::packUnorm<uint64>(o));
 	}
 	PyGLM_TYPEERROR_2O("invalid argument type for packUnorm(): ", arg1, arg2);
@@ -661,226 +661,226 @@ unpackSnorm_(PyObject*, PyObject* args) {
 	PyGLM_PTI_Init0(arg2, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_I);
 	if (PyGLM_Vec_PTI_Check0(1, int8, arg2)) {
 		glm::vec<1, int8> o = PyGLM_Vec_PTI_Get0(1, int8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, int8, arg2)) {
 		glm::vec<2, int8> o = PyGLM_Vec_PTI_Get0(2, int8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, int8, arg2)) {
 		glm::vec<3, int8> o = PyGLM_Vec_PTI_Get0(3, int8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, int8, arg2)) {
 		glm::vec<4, int8> o = PyGLM_Vec_PTI_Get0(4, int8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, int16, arg2)) {
 		glm::vec<1, int16> o = PyGLM_Vec_PTI_Get0(1, int16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, int16, arg2)) {
 		glm::vec<2, int16> o = PyGLM_Vec_PTI_Get0(2, int16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, int16, arg2)) {
 		glm::vec<3, int16> o = PyGLM_Vec_PTI_Get0(3, int16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, int16, arg2)) {
 		glm::vec<4, int16> o = PyGLM_Vec_PTI_Get0(4, int16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, int32, arg2)) {
 		glm::vec<1, int32> o = PyGLM_Vec_PTI_Get0(1, int32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, int32, arg2)) {
 		glm::vec<2, int32> o = PyGLM_Vec_PTI_Get0(2, int32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, int32, arg2)) {
 		glm::vec<3, int32> o = PyGLM_Vec_PTI_Get0(3, int32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, int32, arg2)) {
 		glm::vec<4, int32> o = PyGLM_Vec_PTI_Get0(4, int32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, int64, arg2)) {
 		glm::vec<1, int64> o = PyGLM_Vec_PTI_Get0(1, int64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, int64, arg2)) {
 		glm::vec<2, int64> o = PyGLM_Vec_PTI_Get0(2, int64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, int64, arg2)) {
 		glm::vec<3, int64> o = PyGLM_Vec_PTI_Get0(3, int64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, int64, arg2)) {
 		glm::vec<4, int64> o = PyGLM_Vec_PTI_Get0(4, int64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, uint8, arg2)) {
 		glm::vec<1, uint8> o = PyGLM_Vec_PTI_Get0(1, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint8, arg2)) {
 		glm::vec<2, uint8> o = PyGLM_Vec_PTI_Get0(2, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint8, arg2)) {
 		glm::vec<3, uint8> o = PyGLM_Vec_PTI_Get0(3, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint8, arg2)) {
 		glm::vec<4, uint8> o = PyGLM_Vec_PTI_Get0(4, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, uint16, arg2)) {
 		glm::vec<1, uint16> o = PyGLM_Vec_PTI_Get0(1, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint16, arg2)) {
 		glm::vec<2, uint16> o = PyGLM_Vec_PTI_Get0(2, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint16, arg2)) {
 		glm::vec<3, uint16> o = PyGLM_Vec_PTI_Get0(3, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint16, arg2)) {
 		glm::vec<4, uint16> o = PyGLM_Vec_PTI_Get0(4, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, uint32, arg2)) {
 		glm::vec<1, uint32> o = PyGLM_Vec_PTI_Get0(1, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint32, arg2)) {
 		glm::vec<2, uint32> o = PyGLM_Vec_PTI_Get0(2, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint32, arg2)) {
 		glm::vec<3, uint32> o = PyGLM_Vec_PTI_Get0(3, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint32, arg2)) {
 		glm::vec<4, uint32> o = PyGLM_Vec_PTI_Get0(4, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, uint64, arg2)) {
 		glm::vec<1, uint64> o = PyGLM_Vec_PTI_Get0(1, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint64, arg2)) {
 		glm::vec<2, uint64> o = PyGLM_Vec_PTI_Get0(2, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint64, arg2)) {
 		glm::vec<3, uint64> o = PyGLM_Vec_PTI_Get0(3, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint64, arg2)) {
 		glm::vec<4, uint64> o = PyGLM_Vec_PTI_Get0(4, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackSnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackSnorm<double>(o));
 	}
 	PyGLM_TYPEERROR_2O("invalid argument type for unpackSnorm(): ", arg1, arg2);
@@ -940,114 +940,114 @@ unpackUnorm_(PyObject*, PyObject* args) {
 	PyGLM_PTI_Init0(arg2, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_UINT | PyGLM_DT_UINT8 | PyGLM_DT_UINT16 | PyGLM_DT_UINT64);
 	if (PyGLM_Vec_PTI_Check0(1, uint8, arg2)) {
 		glm::vec<1, uint8> o = PyGLM_Vec_PTI_Get0(1, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint8, arg2)) {
 		glm::vec<2, uint8> o = PyGLM_Vec_PTI_Get0(2, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint8, arg2)) {
 		glm::vec<3, uint8> o = PyGLM_Vec_PTI_Get0(3, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint8, arg2)) {
 		glm::vec<4, uint8> o = PyGLM_Vec_PTI_Get0(4, uint8, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, uint16, arg2)) {
 		glm::vec<1, uint16> o = PyGLM_Vec_PTI_Get0(1, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint16, arg2)) {
 		glm::vec<2, uint16> o = PyGLM_Vec_PTI_Get0(2, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint16, arg2)) {
 		glm::vec<3, uint16> o = PyGLM_Vec_PTI_Get0(3, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint16, arg2)) {
 		glm::vec<4, uint16> o = PyGLM_Vec_PTI_Get0(4, uint16, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, uint32, arg2)) {
 		glm::vec<1, uint32> o = PyGLM_Vec_PTI_Get0(1, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint32, arg2)) {
 		glm::vec<2, uint32> o = PyGLM_Vec_PTI_Get0(2, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint32, arg2)) {
 		glm::vec<3, uint32> o = PyGLM_Vec_PTI_Get0(3, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint32, arg2)) {
 		glm::vec<4, uint32> o = PyGLM_Vec_PTI_Get0(4, uint32, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, uint64, arg2)) {
 		glm::vec<1, uint64> o = PyGLM_Vec_PTI_Get0(1, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, uint64, arg2)) {
 		glm::vec<2, uint64> o = PyGLM_Vec_PTI_Get0(2, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, uint64, arg2)) {
 		glm::vec<3, uint64> o = PyGLM_Vec_PTI_Get0(3, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, uint64, arg2)) {
 		glm::vec<4, uint64> o = PyGLM_Vec_PTI_Get0(4, uint64, arg2);
-		if (arg1 == ctypes_float)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT))
 			return pack(glm::unpackUnorm<float>(o));
-		if (arg1 == ctypes_double)
+		if (arg1 == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE))
 			return pack(glm::unpackUnorm<double>(o));
 	}
 	PyGLM_TYPEERROR_2O("invalid argument type for unpackUnorm(): ", arg1, arg2);

@@ -1440,7 +1440,7 @@ vec1_str(vec<1, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 17 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g )", name, (double)self->super_type.x);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g )", name, (double)self->super_type.x);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1453,7 +1453,7 @@ vec2_str(vec<2, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 31 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1466,7 +1466,7 @@ vec3_str(vec<3, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 45 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1479,7 +1479,7 @@ vec4_str(vec<4, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 59 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z, (double)self->super_type.w);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z, (double)self->super_type.w);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1492,7 +1492,7 @@ vec1_repr(vec<1, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 17 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g )", name, (double)self->super_type.x);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g )", name, (double)self->super_type.x);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1505,7 +1505,7 @@ vec2_repr(vec<2, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 31 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1518,7 +1518,7 @@ vec3_repr(vec<3, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 45 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g, %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g, %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1531,7 +1531,7 @@ vec4_repr(vec<4, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 59 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g, %.6g, %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z, (double)self->super_type.w);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g, %.6g, %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z, (double)self->super_type.w);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -2047,6 +2047,11 @@ vecIter_new(PyTypeObject *type, PyObject *args, PyObject *)
 	if (!PyArg_UnpackTuple(args, "__iter__", 1, 1, &sequence))
 		return NULL;
 
+	if (!PyObject_TypeCheck(sequence, (PyGLM_VEC_TYPE<L, T>()))) {
+		PyErr_SetString(PyExc_TypeError, "iterator requires a matching vec");
+		return NULL;
+	}
+
 	vecIter<L, T> *rgstate = (vecIter<L, T> *)type->tp_alloc(type, 0);
 	if (!rgstate)
 		return NULL;
@@ -2066,73 +2071,38 @@ vecIter_dealloc(vecIter<L, T> *rgstate)
 	Py_TYPE(rgstate)->tp_free(rgstate);
 }
 
-template<typename T>
+template<int L, typename T>
 static PyObject *
-vec1Iter_next(vecIter<1, T> *rgstate)
+vecIter_next(vecIter<L, T>* iterator)
 {
-	if (rgstate->seq_index++ == 0) {
-		return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
+	Py_ssize_t index;
+	auto* sequence = PyGLM_next_iterator_source(iterator, index, [](vec<L, T>*) { return L; });
+	if (sequence == NULL) {
+		return NULL;
 	}
-	rgstate->seq_index = 1;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+	const T value = sequence->super_type[static_cast<glm::length_t>(index)];
+	Py_DECREF(sequence);
+	return PyGLM_PyObject_FromNumber<T>(value);
 }
 
 template<typename T>
-static PyObject *
-vec2Iter_next(vecIter<2, T> *rgstate)
-{
-	if (rgstate->seq_index < 2) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.y);
-		}
-	}
-	rgstate->seq_index = 2;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* vec1Iter_next(vecIter<1, T>* iterator) {
+	return vecIter_next(iterator);
 }
 
 template<typename T>
-static PyObject *
-vec3Iter_next(vecIter<3, T> *rgstate)
-{
-	if (rgstate->seq_index < 3) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.y);
-		case 2:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.z);
-		}
-	}
-	rgstate->seq_index = 3;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* vec2Iter_next(vecIter<2, T>* iterator) {
+	return vecIter_next(iterator);
 }
 
 template<typename T>
-static PyObject *
-vec4Iter_next(vecIter<4, T> *rgstate)
-{
-	if (rgstate->seq_index < 4) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.y);
-		case 2:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.z);
-		case 3:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.w);
-		}
-	}
-	rgstate->seq_index = 4;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* vec3Iter_next(vecIter<3, T>* iterator) {
+	return vecIter_next(iterator);
+}
+
+template<typename T>
+static PyObject* vec4Iter_next(vecIter<4, T>* iterator) {
+	return vecIter_next(iterator);
 }
 
 template<int L, typename T>

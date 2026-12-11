@@ -82,6 +82,18 @@ jobs:
             archs: x86_64
             build: cp315-manylinux*
             manylinux-image: manylinux_2_34
+          - name: manylinux_2_34 x86_64 CPython 3.14t
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp314t-manylinux_x86_64
+            manylinux-image: manylinux_2_34
+          - name: manylinux_2_34 x86_64 CPython 3.15t
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315t-manylinux_x86_64
+            manylinux-image: manylinux_2_34
           - name: musllinux_1_2 x86_64
             os: ubuntu-latest
             platform: linux

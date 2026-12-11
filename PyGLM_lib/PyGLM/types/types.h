@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../imports.h"
+#include "../locking.h"
 
 // type identifiers
 #define PyGLM_TYPE_UNKNOWN 0
@@ -219,11 +220,6 @@ constexpr char get_format_specifier() {
 //		uint8_t info;
 //};
 
-struct ctypes_helper {
-	PyObject_HEAD
-		void* b_ptr;                /* pointer to memory block */
-};
-
 template<int L, typename T>
 struct vec {
 	PyObject_HEAD
@@ -236,6 +232,7 @@ struct vecIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	vec<L, T>* sequence;
+	PyGLMMutex lock;
 };
 
 struct mvec_helper {
@@ -243,6 +240,8 @@ struct mvec_helper {
 		//uint8_t info;
 	void* super_type;
 	PyObject* master;
+	Py_ssize_t exports;
+	PyGLMMutex lock;
 };
 
 template<int L, typename T>
@@ -251,6 +250,8 @@ struct mvec {
 		//uint8_t info;
 	glm::vec<L, T>* super_type;
 	PyObject* master;
+	Py_ssize_t exports;
+	PyGLMMutex lock;
 };
 
 template<int L, typename T>
@@ -258,6 +259,7 @@ struct mvecIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	mvec<L, T>* sequence;
+	PyGLMMutex lock;
 };
 
 template<int C, int R, typename T>
@@ -272,6 +274,7 @@ struct matIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	mat<C, R, T>* sequence;
+	PyGLMMutex lock;
 };
 
 template<typename T>
@@ -286,6 +289,7 @@ struct quaIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	qua<T>* sequence;
+	PyGLMMutex lock;
 };
 
 struct glmArray {
@@ -301,6 +305,15 @@ struct glmArray {
 	PyObject* reference;
 	bool readonly;
 	void* data;
+	PyObject* backing_view;
+	Py_ssize_t exports;
+	PyGLMMutex lock;
+	PyGLMMutex data_lock;
+	PyGLMMutex* shared_data_lock;
+
+	PyGLMMutex& values_lock() {
+		return shared_data_lock ? *shared_data_lock : data_lock;
+	}
 
 	const int getShape() {
 		return static_cast<int>(shape[0]);
@@ -320,13 +333,11 @@ struct glmArray {
 	}
 };
 
-#define PyGLM_ARRAY_OFFSET sizeof(PyObject)
-#define PyGLM_ARRAY_SIZE (sizeof(glmArray) - PyGLM_ARRAY_OFFSET)
-
 struct glmArrayIter {
 	PyObject_VAR_HEAD
 		Py_ssize_t seq_index;
 	glmArray* sequence;
+	PyGLMMutex lock;
 };
 
 

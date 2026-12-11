@@ -47,6 +47,82 @@ def test_array_snapshots_a_list_of_column_views_and_vectors():
         glm.array([vector, object()])
 
 
+def test_array_reference_keeps_underlying_export_after_memoryview_release():
+    source = array("f", [1, 2, 3])
+    with memoryview(source).toreadonly() as original:
+        alias = glm.array.as_reference(original)
+        assert alias.reference is original
+
+    with pytest.raises(BufferError):
+        source.append(4)
+    assert alias.to_tuple() == (1, 2, 3)
+    source[1] = 5
+    assert alias.to_tuple() == (1, 5, 3)
+    del alias
+    source.append(4)
+
+
+@pytest.mark.parametrize("make_export", [
+    memoryview,
+    glm.array.as_reference,
+    lambda owner: owner[:],
+    lambda owner: owner.reinterpret_cast(glm.int16),
+    lambda owner: owner.ptr,
+], ids=["buffer", "reference", "slice", "reinterpret", "ctypes-pointer"])
+def test_array_exports_block_storage_replacement(make_export):
+    source = glm.array(glm.int32, 1, 2, 3)
+    initial = source.__getstate__()
+    export = make_export(source)
+
+    with pytest.raises(BufferError):
+        source.irepeat(2)
+    with pytest.raises(BufferError):
+        source.iconcat(source)
+    with pytest.raises(BufferError):
+        source.__init__(glm.int32, 10)
+    with pytest.raises(BufferError):
+        source.__setstate__(initial)
+    with pytest.raises(BufferError):
+        del source[0]
+    with pytest.raises(BufferError):
+        del source[::-1]
+    assert source.to_tuple() == (1, 2, 3)
+
+    del export
+    source.__init__(glm.int32, 4, 5)
+    assert source.to_tuple() == (4, 5)
+    source.__setstate__(initial)
+    del source[::-2]
+    assert source.to_tuple() == (2,)
+
+
+def test_value_ptr_keeps_matrix_column_alive_and_prevents_rebinding():
+    import gc
+
+    matrix = glm.mat2(1, 2, 3, 4)
+    column = matrix[1]
+    pointer = glm.value_ptr(column)
+    with pytest.raises(BufferError):
+        column.__init__(glm.vec2(-1))
+
+    del matrix
+    assert (pointer[0], pointer[1]) == (3, 4)
+    pointer[0] = 5
+    assert tuple(column) == (5, 4)
+    del pointer
+    gc.collect()
+    column.__init__(glm.vec2(-1))
+    assert tuple(column) == (-1, -1)
+
+
+def test_array_from_bytes_owns_a_writable_copy():
+    source = bytes([1, 2, 3])
+    value = glm.array.from_bytes(source)
+    value[0] = 4
+    assert value.to_tuple() == (4, 2, 3)
+    assert source == bytes([1, 2, 3])
+
+
 def run_in_fresh_interpreter(source, *options):
     import subprocess
 
@@ -57,6 +133,103 @@ def run_in_fresh_interpreter(source, *options):
         timeout=45,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")
+def test_import_and_numeric_formatting_preserve_the_callers_locale():
+    run_in_fresh_interpreter(
+        """
+        import locale
+
+        for candidate in ('de_DE.UTF-8', 'fr_FR.UTF-8', 'German_Germany', 'C'):
+            try:
+                original = locale.setlocale(locale.LC_NUMERIC, candidate)
+                break
+            except locale.Error:
+                pass
+
+        from pyglm import glm
+
+        values = [glm.vec2(1.25), glm.mat2(1.25), glm.quat(1.25, 0, 0, 0),
+                  glm.mat2(1.25)[0], glm.array(glm.float32, 1.25)]
+        assert all('1.25' in repr(value) and '1.25' in str(value) for value in values)
+        assert locale.setlocale(locale.LC_NUMERIC) == original
+        """
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_shared_iterators_and_rng_with_gil_disabled():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        sources = [glm.vec1(1), glm.vec4(1, 2, 3, 4), glm.quat(1, 2, 3, 4),
+                   glm.mat4(1), glm.mat4(1)[0], glm.array(glm.int32, *range(128))]
+
+        def contents(items):
+            return [tuple(item) if isinstance(item, glm.mvec4) else item for item in items]
+
+        def draw(_):
+            return tuple(glm.linearRand(glm.vec3(0), glm.vec3(1)))
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for source in sources:
+                expected = sorted(contents(source))
+                for _ in range(20):
+                    iterator = iter(source)
+                    parts = [pool.submit(contents, iterator) for _ in range(4)]
+                    assert sorted(item for part in parts for item in part.result()) == expected
+                    assert next(iterator, None) is None
+
+            glm.setSeed(312)
+            expected = sorted(draw(i) for i in range(512))
+            glm.setSeed(312)
+            assert sorted(pool.map(draw, range(512))) == expected
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_indexed_array_access_synchronizes_with_aliases():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        zeros = glm.dvec4(0)
+        ones = glm.dvec4(1)
+        source = glm.array(zeros)
+        alias = glm.array.as_reference(source).reinterpret_cast(glm.dvec4)
+        start = Barrier(3)
+
+        def mutate():
+            start.wait(timeout=5)
+            for _ in range(5000):
+                source[0] = ones
+                alias[0] = zeros
+
+        def read(array):
+            start.wait(timeout=5)
+            for _ in range(5000):
+                assert array[0].to_tuple() in ((0, 0, 0, 0), (1, 1, 1, 1))
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            tasks = [pool.submit(mutate), pool.submit(read, source), pool.submit(read, alias)]
+            for task in tasks:
+                task.result()
+        """,
+        "-X", "gil=0",
+    )
 
 
 @pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")

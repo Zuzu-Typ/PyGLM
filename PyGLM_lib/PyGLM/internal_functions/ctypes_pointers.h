@@ -1,146 +1,111 @@
 #pragma once
 
 #include "../compiler_setup.h"
+#include "owned_ref.h"
 
-static PyObject* ctypes_float;
-static PyObject* ctypes_double;
-static PyObject* ctypes_int64;
-static PyObject* ctypes_int32;
-static PyObject* ctypes_int16;
-static PyObject* ctypes_int8;
-static PyObject* ctypes_uint64;
-static PyObject* ctypes_uint32;
-static PyObject* ctypes_uint16;
-static PyObject* ctypes_uint8;
-static PyObject* ctypes_bool;
+enum class PyGLMCtype : size_t {
+	FLOAT, DOUBLE, INT64, INT32, INT16, INT8, UINT64, UINT32, UINT16, UINT8, BOOL, COUNT
+};
 
-static destructor ctypes_dealloc;
+struct PyGLMState {
+	PyObject* scalars[static_cast<size_t>(PyGLMCtype::COUNT)];
+#if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
+	PyObject* pointers[static_cast<size_t>(PyGLMCtype::COUNT)];
+#endif
+	PyObject* ctypes_void_p;
+	PyObject* ctypes_cast;
+};
 
-static PyObject* ctypes_void_p = NULL;
-static PyObject* ctypes_cast = NULL;
+extern PyModuleDef glmmodule;
 
-#if defined(_M_IX86) || defined(__i386__)
-static PyObject* PyGLM_CtypesVoidP_FromVoidP(void* p) {
-	PyObject* argList = Py_BuildValue("(K)", (unsigned long)p);
-	PyObject* out = PyObject_CallObject(ctypes_void_p, argList);
-	Py_DECREF(argList);
-	return out;
+static PyGLMState* PyGLM_module_state() {
+	PyObject* module = PyState_FindModule(&glmmodule);
+	return module ? static_cast<PyGLMState*>(PyModule_GetState(module)) : NULL;
 }
-static unsigned long PyGLM_UnsignedLongLong_FromCtypesP(PyObject* ptr) {
-	PyObject* ptr_as_c_void_p = PyObject_CallFunctionObjArgs(ctypes_cast, ptr, ctypes_void_p, NULL);
-	PyObject* ptr_value = PyObject_GetAttrString(ptr_as_c_void_p, "value");
-	unsigned long out = PyLong_AsUnsignedLong(ptr_value);
-	Py_DECREF(ptr_value);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
+
+static PyObject* PyGLM_ctypes_scalar(PyGLMCtype type) {
+	const auto* state = PyGLM_module_state();
+	return state ? state->scalars[static_cast<size_t>(type)] : NULL;
 }
-#else
-static PyObject* PyGLM_CtypesVoidP_FromVoidP(void* p) {
-	PyObject* argList = Py_BuildValue("(K)", (unsigned long long)p);
-	PyObject* out = PyObject_CallObject(ctypes_void_p, argList);
-	Py_DECREF(argList);
-	return out;
+
+#if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
+static PyObject* PyGLM_ctypes_pointer(PyGLMCtype type) {
+	const auto* state = PyGLM_module_state();
+	return state ? state->pointers[static_cast<size_t>(type)] : NULL;
 }
-static unsigned long long PyGLM_UnsignedLongLong_FromCtypesP(PyObject* ptr) {
-	PyObject* ptr_as_c_void_p = PyObject_CallFunctionObjArgs(ctypes_cast, ptr, ctypes_void_p, NULL);
-	PyObject* ptr_value = PyObject_GetAttrString(ptr_as_c_void_p, "value");
-	unsigned long long out = PyLong_AsUnsignedLongLong(ptr_value);
-	Py_DECREF(ptr_value);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
+
+static bool PyGLM_check_ctypes_pointer(PyObject* object, PyGLMCtype type) {
+	PyObject* pointer_type = PyGLM_ctypes_pointer(type);
+	return pointer_type != NULL && PyObject_TypeCheck(object, reinterpret_cast<PyTypeObject*>(pointer_type));
 }
 #endif
 
+static bool PyGLM_is_ctypes_scalar(PyTypeObject* type) {
+	const auto* state = PyGLM_module_state();
+	if (state != NULL) {
+		for (PyObject* scalar : state->scalars) {
+			if (scalar == (PyObject*)type) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static PyObject* PyGLM_CtypesVoidP_FromVoidP(void* pointer) {
+	const auto* state = PyGLM_module_state();
+	if (state == NULL || state->ctypes_void_p == NULL) {
+		PyErr_SetString(PyExc_RuntimeError, "PyGLM ctypes state is unavailable.");
+		return NULL;
+	}
+	PyGLMOwnedRef address(PyLong_FromVoidPtr(pointer));
+	if (!address) {
+		return NULL;
+	}
+	return PyObject_CallFunctionObjArgs(state->ctypes_void_p, address.get(), NULL);
+}
+
+static PyObject* PyGLM_PinCtypesPointer(PyGLMOwnedRef pointer, PyObject* backing) {
+	if (!pointer || PyObject_SetAttrString(pointer.get(), "_pyglm_buffer", backing) < 0) {
+		return NULL;
+	}
+	return pointer.release();
+}
+
+static void* PyGLM_VoidP_FromCtypesP(PyObject* pointer) {
+	const auto* state = PyGLM_module_state();
+	if (state == NULL || state->ctypes_cast == NULL || state->ctypes_void_p == NULL) {
+		PyErr_SetString(PyExc_RuntimeError, "PyGLM ctypes state is unavailable.");
+		return NULL;
+	}
+	PyGLMOwnedRef cast(PyObject_CallFunctionObjArgs(state->ctypes_cast, pointer, state->ctypes_void_p, NULL));
+	if (!cast) {
+		return NULL;
+	}
+	PyGLMOwnedRef address(PyObject_GetAttrString(cast.get(), "value"));
+	if (!address) {
+		return NULL;
+	}
+	if (address.get() == Py_None) {
+		PyErr_SetString(PyExc_ValueError, "NULL ctypes pointer.");
+		return NULL;
+	}
+	return PyLong_AsVoidPtr(address.get());
+}
+
 #if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
 
-static PyObject* ctypes_float_p = NULL;
-static PyObject* ctypes_double_p = NULL;
-static PyObject* ctypes_int64_p = NULL;
-static PyObject* ctypes_int32_p = NULL;
-static PyObject* ctypes_int16_p = NULL;
-static PyObject* ctypes_int8_p = NULL;
-static PyObject* ctypes_uint64_p = NULL;
-static PyObject* ctypes_uint32_p = NULL;
-static PyObject* ctypes_uint16_p = NULL;
-static PyObject* ctypes_uint8_p = NULL;
-static PyObject* ctypes_bool_p = NULL;
-
-
-
-
-
-
-
-static PyObject* PyGLM_ToCtypesP(float* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_float_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
+static PyObject* PyGLM_ToCtypesP(void* pointer, PyObject* type, PyObject* backing) {
+	PyGLMOwnedRef address(PyGLM_CtypesVoidP_FromVoidP(pointer));
+	if (!address) {
+		return NULL;
+	}
+	const auto* state = PyGLM_module_state();
+	if (state == NULL || state->ctypes_cast == NULL || type == NULL) {
+		PyErr_SetString(PyExc_RuntimeError, "PyGLM ctypes state is unavailable.");
+		return NULL;
+	}
+	PyGLMOwnedRef cast(PyObject_CallFunctionObjArgs(state->ctypes_cast, address.get(), type, NULL));
+	return PyGLM_PinCtypesPointer(std::move(cast), backing);
 }
-static PyObject* PyGLM_ToCtypesP(double* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_double_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::int64* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_int64_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::int32* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_int32_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::int16* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_int16_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::int8* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_int8_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::uint64* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_uint64_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::uint32* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_uint32_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::uint16* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_uint16_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(glm::uint8* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_uint8_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-static PyObject* PyGLM_ToCtypesP(bool* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP((void*)ptr);
-	PyObject* out = PyObject_CallFunctionObjArgs(ctypes_cast, ptr_as_c_void_p, ctypes_bool_p, NULL);
-	Py_DECREF(ptr_as_c_void_p);
-	return out;
-}
-/*
-static PyObject* PyGLM_ToCtypesP(void* ptr) {
-	PyObject* ptr_as_c_void_p = PyGLM_CtypesVoidP_FromVoidP(ptr);
-	return ptr_as_c_void_p;
-}
-*/
 #endif

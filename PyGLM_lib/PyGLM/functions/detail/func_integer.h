@@ -225,16 +225,24 @@ bitfieldExtract_(PyObject*, PyObject* args) {
 		int i = (int)PyLong_AS_LONG(arg2), i2 = (int)PyLong_AS_LONG(arg3);
 		if (PyGLM_Ctypes_Check(arg1)) {
 			if (PyGLM_Ctypes_TypeCheck(arg1, int32)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, int32), i, i2));
+				int32 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint32)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, uint32), i, i2));
+				uint32 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, int64)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, int64), i, i2));
+				int64 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint64)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, uint64), i, i2));
+				uint64 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 		}
 		if (PyLong_Check(arg1)) {
@@ -413,16 +421,28 @@ bitfieldInsert_(PyObject*, PyObject* args) {
 		int i = (int)PyLong_AS_LONG(arg3), i2 = (int)PyLong_AS_LONG(arg4);
 		if (PyGLM_Ctypes_Check(arg1) && PyGLM_Ctypes_Check(arg2)) {
 			if (PyGLM_Ctypes_TypeCheck(arg1, int32) && PyGLM_Ctypes_TypeCheck(arg2, int32)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, int32), PyGLM_Ctypes_Get(arg2, int32), i, i2));
+				int32 number1;
+				int32 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint32) && PyGLM_Ctypes_TypeCheck(arg2, uint32)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, uint32), PyGLM_Ctypes_Get(arg2, uint32), i, i2));
+				uint32 number1;
+				uint32 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, int64) && PyGLM_Ctypes_TypeCheck(arg2, int64)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, int64), PyGLM_Ctypes_Get(arg2, int64), i, i2));
+				int64 number1;
+				int64 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint64) && PyGLM_Ctypes_TypeCheck(arg2, uint64)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, uint64), PyGLM_Ctypes_Get(arg2, uint64), i, i2));
+				uint64 number1;
+				uint64 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 		}
 		if (PyLong_Check(arg1) && PyLong_Check(arg2)) {
@@ -551,16 +571,24 @@ PyDoc_STRVAR(bitfieldReverse_docstr,
 static PyObject* bitfieldReverse_(PyObject*, PyObject* arg) {
 	if (PyGLM_Ctypes_Check(arg)) {
 		if (PyGLM_Ctypes_TypeCheck(arg, int32)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, int32)));
+			int32 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 		if (PyGLM_Ctypes_TypeCheck(arg, uint32)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, uint32)));
+			uint32 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 		if (PyGLM_Ctypes_TypeCheck(arg, int64)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, int64)));
+			int64 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 		if (PyGLM_Ctypes_TypeCheck(arg, uint64)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, uint64)));
+			uint64 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 	}
 	if (PyLong_Check(arg)) {

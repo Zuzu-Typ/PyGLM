@@ -2,24 +2,67 @@
 
 #include "forward_declarations.h"
 
-#define T_PTR_AS_NUM ((sizeof(void*) == sizeof(unsigned long long)) ? T_ULONGLONG : (sizeof(void*) == sizeof(unsigned long)) ? T_ULONG : (sizeof(void*) == sizeof(unsigned int)) ? T_UINT : T_PYSSIZET)
+template<Py_ssize_t glmArray::* Field>
+static PyObject* glmArray_size_field(glmArray* array, void*) {
+	Py_ssize_t value;
+	{
+		const PyGLMLock guard(array->lock);
+		value = array->*Field;
+	}
+	return PyLong_FromSsize_t(value);
+}
 
-static PyMemberDef glmArray_members[] = {
-	{ (char*)"nbytes",			T_PYSSIZET,		offsetof(glmArray, nBytes),		1, (char*)"Total combined bytecount of all elements"										},
-	{ (char*)"typecode",		T_CHAR,			offsetof(glmArray, format),		1, (char*)"The typecode character of the underlying format"									},
-	{ (char*)"element_type",	T_OBJECT,		offsetof(glmArray, subtype),	1, (char*)"Type class of the contained elements"											},
-	{ (char*)"itemsize",		T_PYSSIZET,		offsetof(glmArray, itemSize),	1, (char*)"The size of one array item in bytes "											},
-	{ (char*)"dt_size",			T_PYSSIZET,		offsetof(glmArray, dtSize),		1, (char*)"The size of each single component of the elements in bytes (size of data type)"	},
-	{ (char*)"address",			T_PTR_AS_NUM,	offsetof(glmArray, data),		1, (char*)"The memory address where this array stores it's data"							},
-	{ (char*)"length",			T_PYSSIZET,		offsetof(glmArray, itemCount),	1, (char*)"The count of elements contained by this array"									},
-	{ (char*)"readonly",		T_BOOL,			offsetof(glmArray, readonly),	1, (char*)"Whether or not the array is read-only"											},
-	{ (char*)"reference",		T_OBJECT,		offsetof(glmArray, reference),	1, (char*)"The reference to the array owning the data (if any)"								},
-	{ NULL }  /* Sentinel */
-};
+static PyObject* glmArray_get_typecode(glmArray* array, void*) {
+	char format;
+	{
+		const PyGLMLock guard(array->lock);
+		format = array->format;
+	}
+	return PyUnicode_FromStringAndSize(&format, 1);
+}
+
+static PyObject* glmArray_get_element_type(glmArray* array, void*) {
+	const PyGLMLock guard(array->lock);
+	PyObject* type = reinterpret_cast<PyObject*>(array->subtype);
+	if (type == NULL) Py_RETURN_NONE;
+	Py_INCREF(type);
+	return type;
+}
+
+static PyObject* glmArray_get_address(glmArray* array, void*) {
+	void* data;
+	{
+		const PyGLMLock guard(array->lock);
+		data = array->data;
+	}
+	return PyLong_FromVoidPtr(data);
+}
+
+static PyObject* glmArray_get_readonly(glmArray* array, void*) {
+	const PyGLMLock guard(array->lock);
+	return PyBool_FromLong(array->readonly);
+}
+
+static PyObject* glmArray_get_reference(glmArray* array, void*) {
+	const PyGLMLock guard(array->lock);
+	if (array->reference == NULL) Py_RETURN_NONE;
+	Py_INCREF(array->reference);
+	return array->reference;
+}
+
 static PyGetSetDef glmArray_getSet[] = {
-	{ (char*)"ptr",		(getter)glmArray_getPtr,	NULL, (char*)"A ctypes pointer that points to the content of this array",	NULL },
-	{ (char*)"dtype",	(getter)glmArray_getDtype,	NULL, (char*)"A numpy-like data type string",								NULL },
-	{ (char*)"ctype",	(getter)glmArray_getCtype,	NULL, (char*)"The respective ctypes data type",								NULL },
+	{ "nbytes", (getter)glmArray_size_field<&glmArray::nBytes>, NULL, "Total combined bytecount of all elements", NULL },
+	{ "typecode", (getter)glmArray_get_typecode, NULL, "The typecode character of the underlying format", NULL },
+	{ "element_type", (getter)glmArray_get_element_type, NULL, "Type class of the contained elements", NULL },
+	{ "itemsize", (getter)glmArray_size_field<&glmArray::itemSize>, NULL, "The size of one array item in bytes", NULL },
+	{ "dt_size", (getter)glmArray_size_field<&glmArray::dtSize>, NULL, "The size of each single component of the elements in bytes", NULL },
+	{ "address", (getter)glmArray_get_address, NULL, "The memory address of the array data", NULL },
+	{ "length", (getter)glmArray_size_field<&glmArray::itemCount>, NULL, "The count of elements contained by this array", NULL },
+	{ "readonly", (getter)glmArray_get_readonly, NULL, "Whether the array is read-only", NULL },
+	{ "reference", (getter)glmArray_get_reference, NULL, "The object owning the shared data (if any)", NULL },
+	{ "ptr", (getter)glmArray_getPtr, NULL, "A ctypes pointer to the contents of this array", NULL },
+	{ "dtype", (getter)glmArray_getDtype, NULL, "A numpy-like data type string", NULL },
+	{ "ctype", (getter)glmArray_getCtype, NULL, "The respective ctypes data type", NULL },
 	{ NULL }  /* Sentinel */
 };
 
@@ -142,7 +185,7 @@ static PyTypeObject glmArrayType = {
 	(getiterfunc)glmArray_geniter,		// tp_iter 
 	0,	// tp_iternext 
 	glmArray_methods,					// tp_methods 
-	glmArray_members,					// tp_members 
+	0,									// tp_members
 	glmArray_getSet,           			// tp_getset 
 	0,	// tp_base 
 	0,	// tp_dict 

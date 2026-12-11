@@ -2,8 +2,6 @@
 
 #include "ctypes_pointers.h"
 
-#include "version_info.h"
-
 #include "warnings.h"
 
 #include "type_getters/all.h"
@@ -13,6 +11,9 @@
 #include "error_functions.h"
 
 #include "number_functions.h"
+
+#include "numeric_format.h"
+#include "owned_ref.h"
 
 #include "unpackers.h"
 

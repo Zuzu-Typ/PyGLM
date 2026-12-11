@@ -35,20 +35,32 @@ template<int L, typename T>
 static int
 mvec_init(mvec<L, T>* self, PyObject* args, PyObject* kwds)
 {
+	PyGLMOwnedRef master;
 	if (PyTuple_GET_SIZE(args) == 1 && Py_TYPE(PyTuple_GET_ITEM(args, 0)) == PyGLM_VEC_TYPE<L, T>()) {
-		self->master = PyGLM_INCREF(PyTuple_GET_ITEM(args, 0));
+		master.reset(PyGLM_INCREF(PyTuple_GET_ITEM(args, 0)));
 	}
 	else {
 		if (PyTuple_GET_SIZE(args) || kwds) {
 			PyErr_SetString(PyExc_TypeError, "Invalid arguments for mvec(). Expected no arguments or a vector to reference.");
 			return -1;
 		}
-		self->master = vec_new<L, T>(PyGLM_VEC_TYPE<L, T>(), NULL, NULL);
+		master.reset(vec_new<L, T>(PyGLM_VEC_TYPE<L, T>(), NULL, NULL));
+		if (!master) {
+			return -1;
+		}
 	}
-	
-	self->super_type = &((vec<L, T>*)self->master)->super_type;
-
-	return 0;
+	PyGLMOwnedRef previous;
+	{
+		const PyGLMLock guard(self->lock);
+		if (self->exports == 0) {
+			previous.reset(self->master);
+			self->master = master.release();
+			self->super_type = &reinterpret_cast<vec<L, T>*>(self->master)->super_type;
+			return 0;
+		}
+	}
+	PyErr_SetString(PyExc_BufferError, "Cannot rebind a vector view while its storage is exported.");
+	return -1;
 }
 
 // unaryfunc
@@ -861,7 +873,7 @@ mvec2_str(mvec<2, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 32 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g )", name, (double)self->super_type->x, (double)self->super_type->y);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g )", name, (double)self->super_type->x, (double)self->super_type->y);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -874,7 +886,7 @@ mvec3_str(mvec<3, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 46 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g, %12.6g )", name, (double)self->super_type->x, (double)self->super_type->y, (double)self->super_type->z);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g, %12.6g )", name, (double)self->super_type->x, (double)self->super_type->y, (double)self->super_type->z);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -887,7 +899,7 @@ mvec4_str(mvec<4, T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 60 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)self->super_type->x, (double)self->super_type->y, (double)self->super_type->z, (double)self->super_type->w);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)self->super_type->x, (double)self->super_type->y, (double)self->super_type->z, (double)self->super_type->w);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1368,6 +1380,11 @@ mvecIter_new(PyTypeObject *type, PyObject *args, PyObject *)
 	if (!PyArg_UnpackTuple(args, "__iter__", 1, 1, &sequence))
 		return NULL;
 
+	if (!PyObject_TypeCheck(sequence, (PyGLM_MVEC_TYPE<L, T>()))) {
+		PyErr_SetString(PyExc_TypeError, "iterator requires a matching mvec");
+		return NULL;
+	}
+
 	mvecIter<L, T> *rgstate = (mvecIter<L, T> *)type->tp_alloc(type, 0);
 	if (!rgstate)
 		return NULL;
@@ -1387,61 +1404,33 @@ mvecIter_dealloc(mvecIter<L, T> *rgstate)
 	Py_TYPE(rgstate)->tp_free(rgstate);
 }
 
-template<typename T>
+template<int L, typename T>
 static PyObject *
-mvec2Iter_next(mvecIter<2, T> *rgstate)
+mvecIter_next(mvecIter<L, T>* iterator)
 {
-	if (rgstate->seq_index < 2) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->y);
-		}
+	Py_ssize_t index;
+	auto* sequence = PyGLM_next_iterator_source(iterator, index, [](mvec<L, T>*) { return L; });
+	if (sequence == NULL) {
+		return NULL;
 	}
-	rgstate->seq_index = 2;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+	const T value = (*sequence->super_type)[static_cast<glm::length_t>(index)];
+	Py_DECREF(sequence);
+	return PyGLM_PyObject_FromNumber<T>(value);
 }
 
 template<typename T>
-static PyObject *
-mvec3Iter_next(mvecIter<3, T> *rgstate)
-{
-	if (rgstate->seq_index < 3) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->y);
-		case 2:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->z);
-		}
-	}
-	rgstate->seq_index = 3;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* mvec2Iter_next(mvecIter<2, T>* iterator) {
+	return mvecIter_next(iterator);
 }
 
 template<typename T>
-static PyObject *
-mvec4Iter_next(mvecIter<4, T> *rgstate)
-{
-	if (rgstate->seq_index < 4) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->y);
-		case 2:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->z);
-		case 3:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type->w);
-		}
-	}
-	rgstate->seq_index = 4;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* mvec3Iter_next(mvecIter<3, T>* iterator) {
+	return mvecIter_next(iterator);
+}
+
+template<typename T>
+static PyObject* mvec4Iter_next(mvecIter<4, T>* iterator) {
+	return mvecIter_next(iterator);
 }
 
 template<int L, typename T>
@@ -1464,7 +1453,12 @@ mvec_getbuffer(mvec<L, T>* self, Py_buffer* view, int flags) {
 		PyErr_SetString(PyExc_ValueError, "NULL view in getbuffer");
 		return -1;
 	}
-	view->obj = (PyObject*)self;
+	view->obj = NULL;
+	const PyGLMLock guard(self->lock);
+	if (self->super_type == NULL) {
+		PyErr_SetString(PyExc_BufferError, "Vector view is not initialized.");
+		return -1;
+	}
 	view->buf = (void*)self->super_type;
 	view->len = sizeof(glm::vec<L, T>);
 	view->readonly = 0;
@@ -1481,9 +1475,11 @@ mvec_getbuffer(mvec<L, T>* self, Py_buffer* view, int flags) {
 	view->ndim = 1;
 	if (flags & PyBUF_ND) {
 		view->shape = (Py_ssize_t*)PyMem_Malloc(sizeof(Py_ssize_t));
-		if (view->shape != NULL) {
-			view->shape[0] = L;
+		if (view->shape == NULL) {
+			PyErr_NoMemory();
+			return -1;
 		}
+		view->shape[0] = L;
 	}
 	else {
 		view->shape = NULL;
@@ -1496,12 +1492,18 @@ mvec_getbuffer(mvec<L, T>* self, Py_buffer* view, int flags) {
 	}
 	view->suboffsets = NULL;
 	view->internal = NULL;
-	Py_INCREF(self);
+	view->obj = PyGLM_INCREF((PyObject*)self);
+	++self->exports;
 	return 0;
 }
 
 static void
-mvec_releasebuffer(PyObject*, Py_buffer* view) {
+mvec_releasebuffer(PyObject* exporter, Py_buffer* view) {
+	auto* self = reinterpret_cast<mvec_helper*>(exporter);
+	{
+		const PyGLMLock guard(self->lock);
+		--self->exports;
+	}
 	PyMem_Free(view->shape);
 }
 

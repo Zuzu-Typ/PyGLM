@@ -12,38 +12,38 @@ sizeof_(PyObject*, PyObject* arg) {
 
 	destructor& arg_dealloc = ((PyTypeObject*)argAsType)->tp_dealloc;
 
-	if (arg_dealloc == ctypes_dealloc) {
-		if (argAsType == ctypes_float) {
+	if (PyGLM_Ctypes_CheckType(argAsType)) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::FLOAT)) {
 			return PyLong_FromLong(sizeof(float));
 		}
-		if (argAsType == ctypes_double) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::DOUBLE)) {
 			return PyLong_FromLong(sizeof(double));
 		}
-		if (argAsType == ctypes_int64) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::INT64)) {
 			return PyLong_FromLong(sizeof(int64));
 		}
-		if (argAsType == ctypes_int32) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::INT32)) {
 			return PyLong_FromLong(sizeof(int32));
 		}
-		if (argAsType == ctypes_int16) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::INT16)) {
 			return PyLong_FromLong(sizeof(int16));
 		}
-		if (argAsType == ctypes_int8) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::INT8)) {
 			return PyLong_FromLong(sizeof(int8));
 		}
-		if (argAsType == ctypes_uint64) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::UINT64)) {
 			return PyLong_FromLong(sizeof(uint64));
 		}
-		if (argAsType == ctypes_uint32) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::UINT32)) {
 			return PyLong_FromLong(sizeof(uint32));
 		}
-		if (argAsType == ctypes_uint16) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::UINT16)) {
 			return PyLong_FromLong(sizeof(uint16));
 		}
-		if (argAsType == ctypes_uint8) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::UINT8)) {
 			return PyLong_FromLong(sizeof(uint8));
 		}
-		if (argAsType == ctypes_bool) {
+		if (argAsType == PyGLM_ctypes_scalar(PyGLMCtype::BOOL)) {
 			return PyLong_FromLong(sizeof(bool));
 		}
 	}
@@ -319,31 +319,35 @@ value_ptr_(PyObject*, PyObject* arg) {
 	if (PyGLM_Is_PyGLM_Type(Py_TYPE(arg))) {
 		PyGLMTypeObject* pto = (PyGLMTypeObject*)(Py_TYPE(arg));
 
-		char* data = pto->getDataOf(arg);
+		PyGLMOwnedRef backing(PyMemoryView_FromObject(arg));
+		if (!backing) {
+			return NULL;
+		}
+		void* data = PyMemoryView_GET_BUFFER(backing.get())->buf;
 
 		switch (pto->format) {
 		case get_format_specifier<float>() :
-			return PyGLM_ToCtypesP((float*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::FLOAT), backing.get());
 		case get_format_specifier<double>() :
-			return PyGLM_ToCtypesP((double*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::DOUBLE), backing.get());
 		case get_format_specifier<int64>() :
-			return PyGLM_ToCtypesP((int64*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::INT64), backing.get());
 		case get_format_specifier<uint64>() :
-			return PyGLM_ToCtypesP((uint64*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::UINT64), backing.get());
 		case get_format_specifier<int32>() :
-			return PyGLM_ToCtypesP((int32*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::INT32), backing.get());
 		case get_format_specifier<uint32>() :
-			return PyGLM_ToCtypesP((uint32*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::UINT32), backing.get());
 		case get_format_specifier<int16>() :
-			return PyGLM_ToCtypesP((int16*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::INT16), backing.get());
 		case get_format_specifier<uint16>() :
-			return PyGLM_ToCtypesP((uint16*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::UINT16), backing.get());
 		case get_format_specifier<int8>() :
-			return PyGLM_ToCtypesP((int8*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::INT8), backing.get());
 		case get_format_specifier<uint8>() :
-			return PyGLM_ToCtypesP((uint8*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::UINT8), backing.get());
 		case get_format_specifier<bool>() :
-			return PyGLM_ToCtypesP((bool*)data);
+			return PyGLM_ToCtypesP(data, PyGLM_ctypes_pointer(PyGLMCtype::BOOL), backing.get());
 		}
 	}
 
@@ -351,40 +355,49 @@ value_ptr_(PyObject*, PyObject* arg) {
 	return NULL;
 }
 
+template<typename T, typename Make>
+static PyObject* pack_from_ctypes_pointer(PyObject* arg, Make make) {
+	const auto* data = static_cast<T*>(PyGLM_VoidP_FromCtypesP(arg));
+	return data ? pack(make(data)) : NULL;
+}
+
+#define PyGLM_MAKE_FROM_POINTER(NAME, T, arg) \
+	pack_from_ctypes_pointer<T>(arg, [](const T* data) { return glm::NAME(data); })
+
 static PyObject*
 make_vec2_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_vec2((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_vec2((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_vec2((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_vec2((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, glm::uint, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int64_p)) {
-		return pack(glm::make_vec2((glm::i64*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT64)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, glm::i64, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint64_p)) {
-		return pack(glm::make_vec2((glm::u64*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT64)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, glm::u64, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int16_p)) {
-		return pack(glm::make_vec2((glm::i16*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT16)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, glm::i16, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint16_p)) {
-		return pack(glm::make_vec2((glm::u16*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT16)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, glm::u16, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int8_p)) {
-		return pack(glm::make_vec2((glm::i8*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT8)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, glm::i8, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint8_p)) {
-		return pack(glm::make_vec2((glm::u8*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT8)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, glm::u8, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_bool_p)) {
-		return pack(glm::make_vec2((bool*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::BOOL)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec2, bool, arg);
 	}
 	PyGLM_TYPEERROR_O("make_vec2() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
@@ -392,38 +405,38 @@ make_vec2_(PyObject*, PyObject* arg) {
 
 static PyObject*
 make_vec3_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_vec3((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_vec3((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_vec3((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_vec3((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, glm::uint, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int64_p)) {
-		return pack(glm::make_vec3((glm::i64*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT64)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, glm::i64, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint64_p)) {
-		return pack(glm::make_vec3((glm::u64*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT64)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, glm::u64, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int16_p)) {
-		return pack(glm::make_vec3((glm::i16*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT16)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, glm::i16, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint16_p)) {
-		return pack(glm::make_vec3((glm::u16*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT16)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, glm::u16, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int8_p)) {
-		return pack(glm::make_vec3((glm::i8*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT8)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, glm::i8, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint8_p)) {
-		return pack(glm::make_vec3((glm::u8*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT8)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, glm::u8, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_bool_p)) {
-		return pack(glm::make_vec3((bool*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::BOOL)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec3, bool, arg);
 	}
 	PyGLM_TYPEERROR_O("make_vec3() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
@@ -431,38 +444,38 @@ make_vec3_(PyObject*, PyObject* arg) {
 
 static PyObject*
 make_vec4_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_vec4((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_vec4((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_vec4((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_vec4((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, glm::uint, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int64_p)) {
-		return pack(glm::make_vec4((glm::i64*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT64)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, glm::i64, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint64_p)) {
-		return pack(glm::make_vec4((glm::u64*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT64)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, glm::u64, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int16_p)) {
-		return pack(glm::make_vec4((glm::i16*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT16)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, glm::i16, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint16_p)) {
-		return pack(glm::make_vec4((glm::u16*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT16)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, glm::u16, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int8_p)) {
-		return pack(glm::make_vec4((glm::i8*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT8)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, glm::i8, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint8_p)) {
-		return pack(glm::make_vec4((glm::u8*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT8)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, glm::u8, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_bool_p)) {
-		return pack(glm::make_vec4((bool*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::BOOL)) {
+		return PyGLM_MAKE_FROM_POINTER(make_vec4, bool, arg);
 	}
 	PyGLM_TYPEERROR_O("make_vec4() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
@@ -470,153 +483,153 @@ make_vec4_(PyObject*, PyObject* arg) {
 
 static PyObject*
 make_mat2x2_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat2x2((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x2, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat2x2((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x2, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat2x2((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x2, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat2x2((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x2, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat2x2() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat2x3_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat2x3((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x3, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat2x3((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x3, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat2x3((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x3, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat2x3((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x3, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat2x3() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat2x4_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat2x4((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x4, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat2x4((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x4, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat2x4((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x4, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat2x4((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat2x4, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat2x4() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat3x2_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat3x2((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x2, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat3x2((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x2, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat3x2((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x2, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat3x2((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x2, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat3x2() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat3x3_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat3x3((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x3, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat3x3((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x3, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat3x3((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x3, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat3x3((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x3, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat3x3() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat3x4_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat3x4((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x4, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat3x4((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x4, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat3x4((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x4, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat3x4((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat3x4, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat3x4() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat4x2_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat4x2((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x2, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat4x2((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x2, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat4x2((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x2, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat4x2((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x2, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat4x2() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat4x3_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat4x3((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x3, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat4x3((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x3, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat4x3((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x3, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat4x3((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x3, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat4x3() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
 static PyObject*
 make_mat4x4_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_mat4x4((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x4, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_mat4x4((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x4, double, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_int32_p)) {
-		return pack(glm::make_mat4x4((int*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::INT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x4, int, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_uint32_p)) {
-		return pack(glm::make_mat4x4((glm::uint*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::UINT32)) {
+		return PyGLM_MAKE_FROM_POINTER(make_mat4x4, glm::uint, arg);
 	}
 	PyGLM_TYPEERROR_O("make_mat4x4() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
@@ -624,15 +637,17 @@ make_mat4x4_(PyObject*, PyObject* arg) {
 
 static PyObject*
 make_quat_(PyObject*, PyObject* arg) {
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_float_p)) {
-		return pack(glm::make_quat((float*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::FLOAT)) {
+		return PyGLM_MAKE_FROM_POINTER(make_quat, float, arg);
 	}
-	if (PyObject_TypeCheck(arg, (PyTypeObject*)ctypes_double_p)) {
-		return pack(glm::make_quat((double*)PyGLM_UnsignedLongLong_FromCtypesP(arg)));
+	if (PyGLM_check_ctypes_pointer(arg, PyGLMCtype::DOUBLE)) {
+		return PyGLM_MAKE_FROM_POINTER(make_quat, double, arg);
 	}
 	PyGLM_TYPEERROR_O("make_quat() requires a ctypes pointer as it's argument, not ", arg);
 	return NULL;
 }
+
+#undef PyGLM_MAKE_FROM_POINTER
 
 PyDoc_STRVAR(value_ptr_docstr,
 	"value_ptr(x) -> ctypes pointer\n"

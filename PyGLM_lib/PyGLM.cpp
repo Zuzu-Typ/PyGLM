@@ -153,113 +153,125 @@ static PyMethodDef glmmethods[] = {
 
 #endif
 
-static void glm_clear(PyObject*) {
-#if !(PyGLM_NO_FUNCTIONS & PyGLM_BUILD)
-	Py_XDECREF(ctypes_float_p);
-	Py_XDECREF(ctypes_double_p);
-	Py_XDECREF(ctypes_int64_p);
-	Py_XDECREF(ctypes_int32_p);
-	Py_XDECREF(ctypes_int16_p);
-	Py_XDECREF(ctypes_int8_p);
-	Py_XDECREF(ctypes_uint64_p);
-	Py_XDECREF(ctypes_uint32_p);
-	Py_XDECREF(ctypes_uint16_p);
-	Py_XDECREF(ctypes_uint8_p);
-	Py_XDECREF(ctypes_bool_p);
+static int glm_traverse(PyObject* module, visitproc visit, void* arg) {
+	auto* state = static_cast<PyGLMState*>(PyModule_GetState(module));
+	if (state == NULL) return 0;
+	for (PyObject* scalar : state->scalars) {
+		Py_VISIT(scalar);
+	}
+#if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
+	for (PyObject* pointer : state->pointers) {
+		Py_VISIT(pointer);
+	}
 #endif
-	Py_XDECREF(ctypes_cast);
-	Py_XDECREF(ctypes_void_p);
-	Py_XDECREF(PyGLM_VERSION_STRING);
-	Py_XDECREF(PyGLM_LICENSE_STRING);
+	Py_VISIT(state->ctypes_cast);
+	Py_VISIT(state->ctypes_void_p);
+	return 0;
 }
 
-static PyModuleDef glmmodule = {
+static int glm_clear(PyObject* module) {
+	auto* state = static_cast<PyGLMState*>(PyModule_GetState(module));
+	if (state == NULL) return 0;
+#if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
+	for (PyObject*& pointer : state->pointers) {
+		Py_CLEAR(pointer);
+	}
+#endif
+	for (PyObject*& scalar : state->scalars) {
+		Py_CLEAR(scalar);
+	}
+	Py_CLEAR(state->ctypes_void_p);
+	Py_CLEAR(state->ctypes_cast);
+	return 0;
+}
+
+static void glm_free(void* module) {
+	glm_clear(static_cast<PyObject*>(module));
+}
+
+// PyModule_AddObjectRef is available starting with CPython 3.10.
+static int add_object_ref(PyObject* module, const char* name, PyObject* value) {
+	Py_INCREF(value);
+	const int result = PyModule_AddObject(module, name, value);
+	if (result < 0) {
+		Py_DECREF(value);
+	}
+	return result;
+}
+
+static int glm_init_ctypes(PyObject* module, PyGLMState* state) {
+	PyGLMOwnedRef ctypes(PyImport_ImportModule("ctypes"));
+	if (!ctypes) return -1;
+
+	state->ctypes_cast = PyObject_GetAttrString(ctypes.get(), "cast");
+	if (state->ctypes_cast == NULL) return -1;
+	state->ctypes_void_p = PyObject_GetAttrString(ctypes.get(), "c_void_p");
+	if (state->ctypes_void_p == NULL) return -1;
+
+#if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
+	PyGLMOwnedRef pointer_factory(PyObject_GetAttrString(ctypes.get(), "POINTER"));
+	if (!pointer_factory) return -1;
+#endif
+
+	static const char* const names[][3] = {
+		{"c_float", "float_", "float32"},
+		{"c_double", "double", "float64"},
+		{"c_int64", "int64", NULL},
+		{"c_int32", "int32", NULL},
+		{"c_int16", "int16", NULL},
+		{"c_int8", "int8", NULL},
+		{"c_uint64", "uint64", NULL},
+		{"c_uint32", "uint32", NULL},
+		{"c_uint16", "uint16", NULL},
+		{"c_uint8", "uint8", NULL},
+		{"c_bool", "bool_", NULL},
+	};
+	static_assert(sizeof(names) / sizeof(*names) == static_cast<size_t>(PyGLMCtype::COUNT), "ctypes table size");
+	for (size_t i = 0; i < static_cast<size_t>(PyGLMCtype::COUNT); ++i) {
+		PyObject* type = PyObject_GetAttrString(ctypes.get(), names[i][0]);
+		if (type == NULL) return -1;
+		state->scalars[i] = type;
+		if (!PyType_Check(type)) {
+			PyErr_SetString(PyExc_TypeError, "Expected a ctypes scalar type.");
+			return -1;
+		}
+#if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
+		state->pointers[i] = PyObject_CallFunctionObjArgs(pointer_factory.get(), type, NULL);
+		if (state->pointers[i] == NULL) return -1;
+		if (!PyType_Check(state->pointers[i])) {
+			PyErr_SetString(PyExc_TypeError, "Expected a ctypes pointer type.");
+			return -1;
+		}
+#endif
+		for (const char* name : names[i]) {
+			if (name != NULL && add_object_ref(module, name, type) < 0) return -1;
+		}
+	}
+	return 0;
+}
+
+PyModuleDef glmmodule = {
 	PyModuleDef_HEAD_INIT,
 	"glm",
 	"Features that implement the GLSL specification as close as possible.",
-	-1,
+	sizeof(PyGLMState),
 #if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
 	glmmethods, 
 #else
 	NULL,
 #endif
-	NULL, NULL, NULL, (freefunc)glm_clear
+	NULL, glm_traverse, glm_clear, glm_free
 };
 
 extern "C" {
 	PyMODINIT_FUNC
 		PyInit_glm(void)
 	{
-		std::setlocale(LC_ALL, "en_US.UTF-8");
-
-		PyObject* mainmod = PyImport_AddModule("__main__");
-		PyObject* maindict = PyModule_GetDict(mainmod);
-		PyObject* ctypes_list = Py_BuildValue("(s, s, s, s, s, s, s, s, s, s, s, s, s, s)", "cast", "c_void_p", "POINTER", "c_float", "c_double", "c_int64", "c_int32", "c_int16", "c_int8", "c_uint64", "c_uint32", "c_uint16", "c_uint8", "c_bool");
-
-		PyObject* ctypes_module = PyImport_ImportModuleEx("ctypes", maindict, maindict, ctypes_list);
-		Py_DECREF(ctypes_list);
-
-		// Don't need to DECREF these, because they're added to glm
-		ctypes_float = PyObject_GetAttrString(ctypes_module, "c_float");
-		ctypes_double = PyObject_GetAttrString(ctypes_module, "c_double");
-		ctypes_int64 = PyObject_GetAttrString(ctypes_module, "c_int64");
-		ctypes_int32 = PyObject_GetAttrString(ctypes_module, "c_int32");
-		ctypes_int16 = PyObject_GetAttrString(ctypes_module, "c_int16");
-		ctypes_int8 = PyObject_GetAttrString(ctypes_module, "c_int8");
-		ctypes_uint64 = PyObject_GetAttrString(ctypes_module, "c_uint64");
-		ctypes_uint32 = PyObject_GetAttrString(ctypes_module, "c_uint32");
-		ctypes_uint16 = PyObject_GetAttrString(ctypes_module, "c_uint16");
-		ctypes_uint8 = PyObject_GetAttrString(ctypes_module, "c_uint8");
-		ctypes_bool = PyObject_GetAttrString(ctypes_module, "c_bool");
-
-		ctypes_dealloc = ((PyTypeObject*)ctypes_float)->tp_dealloc;
-
-		ctypes_cast = PyObject_GetAttrString(ctypes_module, "cast");
-
-		ctypes_void_p = PyObject_GetAttrString(ctypes_module, "c_void_p");
-
-#if !(PyGLM_BUILD & PyGLM_NO_FUNCTIONS)
-
-		PyObject* ctypes_POINTER = PyObject_GetAttrString(ctypes_module, "POINTER");
-
-		ctypes_float_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_float, NULL);
-		//Py_DECREF(ctypes_float);
-
-		ctypes_double_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_double, NULL);
-		//Py_DECREF(ctypes_double);
-
-		ctypes_int64_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_int64, NULL);
-		//Py_DECREF(ctypes_int64);
-
-		ctypes_int32_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_int32, NULL);
-		//Py_DECREF(ctypes_int32);
-
-		ctypes_int16_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_int16, NULL);
-		//Py_DECREF(ctypes_int16);
-
-		ctypes_int8_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_int8, NULL);
-		//Py_DECREF(ctypes_int8);
-
-		ctypes_uint64_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_uint64, NULL);
-		//Py_DECREF(ctypes_uint64);
-
-		ctypes_uint32_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_uint32, NULL);
-		//Py_DECREF(ctypes_uint32);
-
-		ctypes_uint16_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_uint16, NULL);
-		//Py_DECREF(ctypes_uint16);
-
-		ctypes_uint8_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_uint8, NULL);
-		//Py_DECREF(ctypes_uint8);
-
-		ctypes_bool_p = PyObject_CallFunctionObjArgs(ctypes_POINTER, ctypes_bool, NULL);
-		//Py_DECREF(ctypes_bool);
-
-		Py_DECREF(ctypes_POINTER);
-#endif
-		Py_DECREF(ctypes_module);
-
-		PyObject* module_glm;
+		// Native types are still static and shared by the process.
+		if (PyInterpreterState_Get() != PyInterpreterState_Main()) {
+			PyErr_SetString(PyExc_ImportError, "PyGLM does not support subinterpreters.");
+			return NULL;
+		}
 
 		if (PyType_Ready(&hfvec1Type) < 0 || PyType_Ready(&hfvec1IterType) < 0
 			|| PyType_Ready(&hfvec2Type) < 0 || PyType_Ready(&hfvec2IterType) < 0
@@ -358,67 +370,11 @@ extern "C" {
 			|| PyType_Ready(&glmArrayType) < 0 || PyType_Ready(&glmArrayIterType) < 0)
 			return NULL;
 
-		module_glm = PyModule_Create(&glmmodule);
-		if (module_glm == NULL)
-			return NULL;
-
-		// float
-		PyModule_AddObject(module_glm, "c_float", ctypes_float);
-		Py_INCREF(ctypes_float);
-		PyModule_AddObject(module_glm, "float_", ctypes_float);
-		Py_INCREF(ctypes_float);
-		PyModule_AddObject(module_glm, "float32", ctypes_float);
-
-		// double
-		PyModule_AddObject(module_glm, "c_double", ctypes_double);
-		Py_INCREF(ctypes_double);
-		PyModule_AddObject(module_glm, "double", ctypes_double);
-		Py_INCREF(ctypes_double);
-		PyModule_AddObject(module_glm, "float64", ctypes_double);
-
-		// int64
-		PyModule_AddObject(module_glm, "c_int64", ctypes_int64);
-		Py_INCREF(ctypes_int64);
-		PyModule_AddObject(module_glm, "int64", ctypes_int64);
-
-		// int32
-		PyModule_AddObject(module_glm, "c_int32", ctypes_int32);
-		Py_INCREF(ctypes_int32);
-		PyModule_AddObject(module_glm, "int32", ctypes_int32);
-
-		// int16
-		PyModule_AddObject(module_glm, "c_int16", ctypes_int16);
-		Py_INCREF(ctypes_int16);
-		PyModule_AddObject(module_glm, "int16", ctypes_int16);
-
-		// int8
-		PyModule_AddObject(module_glm, "c_int8", ctypes_int8);
-		Py_INCREF(ctypes_int8);
-		PyModule_AddObject(module_glm, "int8", ctypes_int8);
-
-		// uint64
-		PyModule_AddObject(module_glm, "c_uint64", ctypes_uint64);
-		Py_INCREF(ctypes_uint64);
-		PyModule_AddObject(module_glm, "uint64", ctypes_uint64);
-
-		// uint32
-		PyModule_AddObject(module_glm, "c_uint32", ctypes_uint32);
-		Py_INCREF(ctypes_uint32);
-		PyModule_AddObject(module_glm, "uint32", ctypes_uint32);
-
-		// uint16
-		PyModule_AddObject(module_glm, "c_uint16", ctypes_uint16);
-		Py_INCREF(ctypes_uint16);
-		PyModule_AddObject(module_glm, "uint16", ctypes_uint16);
-
-		// uint8
-		PyModule_AddObject(module_glm, "c_uint8", ctypes_uint8);
-		Py_INCREF(ctypes_uint8);
-		PyModule_AddObject(module_glm, "uint8", ctypes_uint8);
-
-		PyModule_AddObject(module_glm, "c_bool", ctypes_bool);
-		Py_INCREF(ctypes_bool);
-		PyModule_AddObject(module_glm, "bool_", ctypes_bool);
+		PyGLMOwnedRef module(PyModule_Create(&glmmodule));
+		if (!module) return NULL;
+		PyObject* module_glm = module.get();
+		auto* state = static_cast<PyGLMState*>(PyModule_GetState(module_glm));
+		if (glm_init_ctypes(module_glm, state) < 0) return NULL;
 
 		Py_INCREF(&hfvec1Type);
 		PyModule_AddObject(module_glm, "vec1", (PyObject *)&hfvec1Type);
@@ -845,17 +801,12 @@ extern "C" {
 		Py_INCREF(&glmArrayType);
 		PyModule_AddObject(module_glm, "array", (PyObject*)&glmArrayType);
 
-		PyGLM_VERSION_STRING = PyUnicode_FromString("PyGLM (" PyGLM_BUILD_STRING ") version " PyGLM_VERSION);
-		Py_INCREF(PyGLM_VERSION_STRING);
-		PyModule_AddObject(module_glm, "version", PyGLM_VERSION_STRING);
-
-		PyGLM_LICENSE_STRING = PyUnicode_FromString(PyGLM_LICENSE);
-		Py_INCREF(PyGLM_LICENSE_STRING);
-		PyModule_AddObject(module_glm, "license", PyGLM_LICENSE_STRING);
-		
-		PyModule_AddStringConstant(module_glm, "__version__", PyGLM_VERSION);
-
-		return module_glm;
+		if (PyModule_AddStringConstant(module_glm, "version", "PyGLM (" PyGLM_BUILD_STRING ") version " PyGLM_VERSION) < 0 ||
+			PyModule_AddStringConstant(module_glm, "license", PyGLM_LICENSE) < 0 ||
+			PyModule_AddStringConstant(module_glm, "__version__", PyGLM_VERSION) < 0) {
+			return NULL;
+		}
+		return module.release();
 	}
 }
 #if GLM_COMPILER & GLM_COMPILER_VC

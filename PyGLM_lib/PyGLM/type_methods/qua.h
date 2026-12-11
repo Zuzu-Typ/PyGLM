@@ -353,7 +353,7 @@ qua_str(qua<T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 59 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.w, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.w, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -366,7 +366,7 @@ qua_repr(qua<T>* self)
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 59 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g, %.6g, %.6g, %.6g )", name, (double)self->super_type.w, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g, %.6g, %.6g, %.6g )", name, (double)self->super_type.w, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -461,6 +461,10 @@ quaIter_new(PyTypeObject *type, PyObject *args, PyObject *)
 
 	if (!PyArg_UnpackTuple(args, "__iter__", 1, 1, &sequence))
 		return NULL;
+	if (!PyObject_TypeCheck(sequence, PyGLM_QUA_TYPE<T>())) {
+		PyErr_SetString(PyExc_TypeError, "iterator requires a matching quaternion");
+		return NULL;
+	}
 
 	quaIter<T> *rgstate = (quaIter<T> *)type->tp_alloc(type, 0);
 	if (!rgstate)
@@ -485,12 +489,14 @@ template<typename T>
 static PyObject *
 quaIter_next(quaIter<T> *rgstate)
 {
-	if (rgstate->seq_index < 4) {
-		return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type[rgstate->seq_index++]);
+	Py_ssize_t index;
+	auto* sequence = PyGLM_next_iterator_source(rgstate, index, [](qua<T>*) { return 4; });
+	if (sequence == NULL) {
+		return NULL;
 	}
-	rgstate->seq_index = 4;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+	const T value = sequence->super_type[static_cast<glm::length_t>(index)];
+	Py_DECREF(sequence);
+	return PyGLM_PyObject_FromNumber<T>(value);
 }
 
 template<typename T>

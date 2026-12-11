@@ -217,6 +217,9 @@ The array class also has a static ``` as_reference ``` method, which allows for 
   
 A reference copy means that the newly created array will use the same data in memory as the source array\.  
 It will also keep a reference to the object it shares the data with in the ``` reference ``` member\.  
+
+A reference keeps the underlying buffer exported for as long as it shares that storage. Resizing or replacing a PyGLM array's storage while a reference, slice, reinterpretation, or external buffer export is active raises `BufferError`. Element assignment remains available for writable arrays.
+
 Example:  
 ``` Python
 >>> arr = array(vec2(1))
