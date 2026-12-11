@@ -39,3 +39,6 @@ classifiers = [
 
 [tool.setuptools.dynamic]
 version = { file = ["VERSION"] }
+
+[tool.cibuildwheel.linux]
+repair-wheel-command = "auditwheel repair --strip -w {dest_dir} {wheel}"
