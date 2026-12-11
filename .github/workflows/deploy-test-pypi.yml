@@ -4,7 +4,7 @@ on: workflow_dispatch
     
 env:
   CIBW_BUILD: cp3*
-  CIBW_TEST_REQUIRES: pytest mypy==1.17.1
+  CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
   CIBW_TEST_COMMAND: pytest "{project}/test/PyGLM_test.py" "{project}/test/PyGLM_typing_test.py" -v
 
 jobs:
@@ -87,6 +87,7 @@ jobs:
       CIBW_MANYLINUX_I686_IMAGE: ${{ matrix.distro }}
       CIBW_MANYLINUX_S390X_IMAGE: ${{ matrix.distro }}
       CIBW_BUILD: cp3*-manylinux*
+      CIBW_TEST_REQUIRES: ${{ matrix.distro == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
       CIBW_ARCHS: ${{matrix.arch}}
 
     steps:
@@ -152,6 +153,7 @@ jobs:
       CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.distro }}
       CIBW_MANYLINUX_ARMV7L_IMAGE: ${{ matrix.distro }}
       CIBW_BUILD: cp3*-manylinux*
+      CIBW_TEST_REQUIRES: ${{ matrix.distro == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
       CIBW_ARCHS: ${{matrix.arch}}
 
     steps:

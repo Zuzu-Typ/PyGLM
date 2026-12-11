@@ -3,7 +3,7 @@ name: Test PyGLM deployment builds
 on: [push, pull_request, workflow_dispatch]
 
 env:
-  CIBW_TEST_REQUIRES: pytest mypy==1.17.1
+  CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
   CIBW_TEST_COMMAND: pytest "{project}/test/PyGLM_test.py" "{project}/test/PyGLM_typing_test.py" -v
 
 jobs:
@@ -112,6 +112,7 @@ jobs:
     env:
       CIBW_ARCHS: ${{ matrix.archs }}
       CIBW_BUILD: ${{ matrix.build || 'cp315-*' }}
+      CIBW_TEST_REQUIRES: ${{ matrix.manylinux-image == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
 
     steps:
       - uses: actions/checkout@v7
