@@ -308,6 +308,12 @@
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\number_functions.h">
       <Filter>Headerdateien\PyGLM\internal_functions</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\numeric_format.h">
+      <Filter>Headerdateien\PyGLM\internal_functions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\owned_ref.h">
+      <Filter>Headerdateien\PyGLM\internal_functions</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\packers.h">
       <Filter>Headerdateien\PyGLM\internal_functions</Filter>
     </ClInclude>
@@ -315,9 +321,6 @@
       <Filter>Headerdateien\PyGLM\internal_functions</Filter>
     </ClInclude>
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\unpackers.h">
-      <Filter>Headerdateien\PyGLM\internal_functions</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\version_info.h">
       <Filter>Headerdateien\PyGLM\internal_functions</Filter>
     </ClInclude>
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\warnings.h">
@@ -726,6 +729,9 @@
       <Filter>Headerdateien\PyGLM</Filter>
     </ClInclude>
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\imports.h">
+      <Filter>Headerdateien\PyGLM</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\PyGLM_lib\PyGLM\locking.h">
       <Filter>Headerdateien\PyGLM</Filter>
     </ClInclude>
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\types\typeobjects.h">
