@@ -3,6 +3,7 @@
 import math
 import operator
 import struct
+import sys
 from itertools import product
 
 import pytest
@@ -92,6 +93,35 @@ def test_floating_point_classification_is_per_lane(vector):
     assert type(nan) is type(infinite) is glm.bvec4
     assert tuple(nan) == (True, False, False, False)
     assert tuple(infinite) == (False, True, True, False)
+
+
+@pytest.mark.parametrize(
+    "value", [0.0, math.ulp(0.0), sys.float_info.min, 1.0, 2.0, -1.0],
+    ids=["zero", "subnormal", "smallest-normal", "one", "two", "negative"],
+)
+def test_double_neighbors_match_nextafter(value):
+    expected_next = math.nextafter(value, sys.float_info.max)
+    # GLM's prev_float steps toward the smallest positive normal value.
+    expected_prev = math.nextafter(value, sys.float_info.min)
+
+    assert glm.next_float(value) == expected_next
+    assert glm.prev_float(value) == expected_prev
+    assert glm.float_distance(value, expected_next) == 1
+    assert glm.float_distance(value, expected_prev) == int(value != expected_prev)
+
+
+def test_float32_neighbors_match_ieee_bits_and_per_lane_steps():
+    smallest_subnormal = 2.0**-149
+    smallest_normal = 2.0**-126
+    value = glm.vec4(0.0, smallest_subnormal, smallest_normal, 1.0)
+    steps = glm.ivec4(1, 2, 0, 3)
+    next_values = glm.next_float(value, steps)
+    prev_values = glm.prev_float(value, steps)
+
+    assert struct.pack("=4f", *next_values) == struct.pack("=4I", 1, 3, 0x00800000, 0x3F800003)
+    assert struct.pack("=4f", *prev_values) == struct.pack("=4I", 1, 3, 0x00800000, 0x3F7FFFFD)
+    assert glm.float_distance(value, next_values) == steps
+    assert glm.float_distance(value, prev_values) == steps
 
 
 @pytest.mark.parametrize("vector", VECTOR_TYPES, ids=lambda vector: vector.__name__)

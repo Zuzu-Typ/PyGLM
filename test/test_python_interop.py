@@ -2,6 +2,7 @@
 
 from array import array
 import pickle
+from io import BytesIO
 from itertools import product
 
 import pytest
@@ -112,6 +113,53 @@ def test_numpy_matrix_buffer_uses_rows_with_column_major_strides(matrix, dtype):
     assert shared[0, 1] == 40
     np.testing.assert_array_equal(copied, [[1, 4], [2, 5], [3, 6]])
     assert matrix(copied).to_tuple() == ((1, 2, 3), (4, 5, 6))
+
+
+@pytest.mark.parametrize("matrix, dtype", [(glm.mat2x3, "float32"), (glm.dmat2x3, "float64")])
+@pytest.mark.parametrize("layout", ["C", "F", "strided"])
+def test_matrix_constructor_copies_numpy_values_in_each_layout(matrix, dtype, layout):
+    np = pytest.importorskip("numpy")
+    rows = [[1, 4], [2, 5], [3, 6]]
+    if layout == "strided":
+        source = np.full((3, 4), -99, dtype=dtype)[:, ::2]
+        source[:] = rows
+    else:
+        source = np.array(rows, dtype=dtype, order=layout)
+
+    result = matrix(source)
+    assert result.to_tuple() == ((1, 2, 3), (4, 5, 6))
+    source[2, 0] = 30
+    result[1, 0] = 40
+    assert result[0, 2] == 3
+    assert source[0, 1] == 4
+
+
+@pytest.mark.parametrize(
+    "make_source",
+    [
+        pytest.param(lambda: glm.array(glm.float32, 1, 2), id="scalar"),
+        pytest.param(lambda: glm.array(glm.vec2(1, 2), glm.vec2(3, 4)), id="vector"),
+        pytest.param(lambda: glm.array(glm.mat2x3(1, 2, 3, 4, 5, 6)), id="matrix"),
+    ],
+)
+def test_array_reference_preserves_readonly_buffer_on_export(make_source):
+    source = make_source()
+    with memoryview(source) as original:
+        with original.toreadonly() as readonly:
+            shared = glm.array.as_reference(readonly)
+            assert shared.readonly
+            assert shared.reference is readonly
+            with memoryview(shared) as exported:
+                assert exported.readonly
+                assert exported.tolist() == original.tolist()
+            with pytest.raises(TypeError):
+                BytesIO().readinto(shared)
+
+            # Releasing the exported view must leave the underlying array usable.
+            assert shared.to_tuple() == source.to_tuple()
+            with memoryview(shared) as exported_again:
+                assert exported_again.readonly
+                assert exported_again.tolist() == original.tolist()
 
 
 @pytest.mark.parametrize(

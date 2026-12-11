@@ -786,10 +786,17 @@ glmArray_getbuffer(glmArray* self, Py_buffer* view, int flags) {
 		return -1;
 	}
 
+	if (self->readonly && (flags & PyBUF_WRITABLE)) {
+		view->obj = NULL;
+		PyErr_SetString(PyExc_BufferError, "This array is read-only.");
+		return -1;
+	}
+
+	view->internal = NULL;
 	view->obj = (PyObject*)self;
 	view->buf = self->data;
 	view->len = self->nBytes;
-	view->readonly = 0;
+	view->readonly = self->readonly;
 	view->itemsize = self->dtSize;
 	if (flags & PyBUF_FORMAT) {
 		view->format = (char*)PyMem_Malloc(sizeof(char)*2);
@@ -835,7 +842,8 @@ glmArray_getbuffer(glmArray* self, Py_buffer* view, int flags) {
 			}
 
 			view->readonly = 1;
-			view->buf = PyMem_Malloc(self->nBytes);
+			view->internal = PyMem_Malloc(self->nBytes);
+			view->buf = view->internal;
 			if (view->buf != NULL) {
 				const Py_ssize_t dataStride0 = self->dtSize * C * R;
 				const Py_ssize_t bufStride0 = self->dtSize * C * R;
@@ -869,7 +877,8 @@ glmArray_getbuffer(glmArray* self, Py_buffer* view, int flags) {
 			}
 
 			view->readonly = 1;
-			view->buf = PyMem_Malloc(self->nBytes);
+			view->internal = PyMem_Malloc(self->nBytes);
+			view->buf = view->internal;
 			if (view->buf != NULL) {
 				const Py_ssize_t dataStride0 = self->dtSize * C * R;
 				const Py_ssize_t bufStride0 = self->dtSize;
@@ -914,7 +923,8 @@ glmArray_getbuffer(glmArray* self, Py_buffer* view, int flags) {
 
 			if (L != 1) {
 				view->readonly = 1;
-				view->buf = PyMem_Malloc(view->len);
+				view->internal = PyMem_Malloc(view->len);
+				view->buf = view->internal;
 				if (view->buf != NULL) {
 					const Py_ssize_t dataStride0 = self->dtSize * L;
 					const Py_ssize_t bufStride0 = self->dtSize;
@@ -975,7 +985,6 @@ glmArray_getbuffer(glmArray* self, Py_buffer* view, int flags) {
 	}
 	
 	view->suboffsets = NULL;
-	view->internal = NULL;
 	Py_INCREF(self);
 	return 0;
 }
@@ -986,9 +995,8 @@ glmArray_releasebuffer(PyObject* self, Py_buffer* view) {
 	PyMem_Free(view->strides);
 	PyMem_Free(view->format);
 
-	if (view->readonly) {
-		PyMem_Free(view->buf);
-	}
+	// Only temporary contiguous copies are owned by this view.
+	PyMem_Free(view->internal);
 }
 
 

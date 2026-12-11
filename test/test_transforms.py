@@ -125,6 +125,25 @@ def test_model_transform_distinguishes_points_and_directions(prefix):
 
 
 @PRECISIONS
+@pytest.mark.parametrize("count", [0, 1, 3], ids=["empty", "single", "multiple"])
+def test_batched_affine_transform_handles_points_and_directions(prefix, count):
+    vec4 = getattr(glm, f"{prefix}vec4")
+    mat4 = getattr(glm, f"{prefix}mat4")
+    model = mat4(2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 5, 6, 7, 1)
+    coordinates = ((1, -2, 3, 1), (1, -2, 3, 0), (-3, 4, 0, 1))[:count]
+    expected = ((7, 0, 19, 1), (2, -6, 12, 0), (-1, 18, 7, 1))[:count]
+    batch = glm.array.zeros(count, vec4)
+    for i, point in enumerate(coordinates):
+        batch[i] = vec4(*point)
+
+    for result in (model * batch, model @ batch):
+        assert type(result) is glm.array
+        assert result.element_type is vec4
+        assert tuple(tuple(value) for value in result) == expected
+    assert tuple(tuple(value) for value in batch) == coordinates
+
+
+@PRECISIONS
 def test_2d_transform_composition(prefix):
     vec2, vec3 = getattr(glm, f"{prefix}vec2"), getattr(glm, f"{prefix}vec3")
     moved = glm.translate(vec2(5, -2))
@@ -152,6 +171,38 @@ def test_decompose_recovers_translation_rotation_and_scale(prefix):
 
     singular = glm.scale(vec3(1, 0, 1))
     assert glm.decompose(singular, scale, orientation, translation, skew, perspective) is False
+
+
+@PRECISIONS
+@pytest.mark.parametrize(
+    "linear_columns, expected_skew, reflected",
+    [
+        pytest.param(((2, 0, 0), (1.5, 3, 0), (-1, 2, 4)), (0.5, -0.25, 0.5), False, id="shear"),
+        pytest.param(((-2, 0, 0), (0, 3, 0), (0, 0, 4)), (0, 0, 0), True, id="reflection"),
+    ],
+)
+def test_decompose_reconstructs_affine_shear_and_reflection(prefix, linear_columns, expected_skew, reflected):
+    vec3, vec4 = getattr(glm, f"{prefix}vec3"), getattr(glm, f"{prefix}vec4")
+    quat = getattr(glm, f"{prefix}quat")
+    mat4 = getattr(glm, f"{prefix}mat4")
+    columns = tuple((*col, 0) for col in linear_columns) + ((4, -2, 5, 1),)
+    original = mat4(*(value for col in columns for value in col))
+    scale, orientation, translation, skew, perspective = vec3(), quat(), vec3(), vec3(), vec4()
+
+    assert glm.decompose(original, scale, orientation, translation, skew, perspective) is True
+    assert math.prod(scale) == pytest.approx(-24 if reflected else 24)
+    assert tuple(skew) == pytest.approx(expected_skew, abs=2e-6)
+    assert tuple(perspective) == pytest.approx((0, 0, 0, 1))
+
+    # Undo the decomposition in scale, shear, and rotation order for each basis vector.
+    basis = (
+        vec3(scale.x, 0, 0),
+        vec3(skew.z * scale.y, scale.y, 0),
+        vec3(skew.y * scale.z, skew.x * scale.z, scale.z),
+    )
+    for axis, expected in zip(basis, linear_columns):
+        assert tuple(orientation * axis) == pytest.approx(expected, abs=2e-6)
+    assert tuple(translation) == pytest.approx(columns[-1][:3])
 
 
 @PRECISIONS
