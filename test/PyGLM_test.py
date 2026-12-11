@@ -1,6 +1,8 @@
 import glm, sys, random, time, copy, re, math, ctypes
 
 from collections import OrderedDict
+from decimal import Decimal
+from fractions import Fraction
 import tracemalloc
 
 import pytest
@@ -534,6 +536,51 @@ def test_vec3_types():
 
     for args in gen_args("#uV3V4_V3NV2_V3V2N"):
         fassert(type(args[0]), args[1:])
+
+@pytest.mark.parametrize("sequence", [tuple, list])
+def test_vector_sequence_accepts_numpy_scalars(sequence):
+    np = pytest.importorskip("numpy")
+
+    components = sequence((np.float32(1.25), np.float32(-2.5)))
+    assert glm.vec2(components).to_tuple() == (1.25, -2.5)
+
+    components = sequence((np.uint64(2**63 + 1), np.uint64(2**64 - 1)))
+    assert glm.u64vec2(components).to_tuple() == (2**63 + 1, 2**64 - 1)
+    assert glm.u64vec2(*components).to_tuple() == (2**63 + 1, 2**64 - 1)
+
+
+@pytest.mark.parametrize("sequence", [tuple, list])
+def test_vector_sequence_accepts_other_real_numbers(sequence):
+    components = sequence((Decimal("1.25"), Fraction(-5, 2)))
+    assert glm.dvec2(components).to_tuple() == (1.25, -2.5)
+
+
+@pytest.mark.parametrize("sequence", [tuple, list])
+def test_numeric_conversion_prefers_index_over_float(sequence):
+    class IndexAndFloat:
+        def __index__(self):
+            return 2**53 + 1
+
+        def __float__(self):
+            return float(self.__index__())
+
+    components = sequence((IndexAndFloat(), 0))
+    assert glm.i64vec2(components).to_tuple() == (2**53 + 1, 0)
+    assert glm.i64vec2(*components).to_tuple() == (2**53 + 1, 0)
+
+
+def test_numeric_conversion_falls_back_to_float():
+    class FloatWithUnsupportedIndex:
+        def __index__(self):
+            raise TypeError("index conversion unavailable")
+
+        def __float__(self):
+            return 1.25
+
+    value = FloatWithUnsupportedIndex()
+    assert glm.vec2(value, 0).to_tuple() == (1.25, 0.0)
+    assert glm.vec2((value, 0)).to_tuple() == (1.25, 0.0)
+
 
 def test_dvec_sequence_precision():
     values = (1000000.1234, 20000000.1234, 3000000.1234, 1.0000000001)

@@ -3,14 +3,21 @@
 #include "../compiler_setup.h"
 
 static PyObject* PyGLM_GetNumber(PyObject* arg) {
-	if (arg->ob_type->tp_as_number->nb_float != NULL) {
+	PyNumberMethods* methods = Py_TYPE(arg)->tp_as_number;
+	if (methods->nb_index != NULL) {
+		PyObject* index = PyNumber_Index(arg);
+		if (index != NULL || !PyErr_ExceptionMatches(PyExc_TypeError) ||
+			(methods->nb_float == NULL && methods->nb_int == NULL)) {
+			return index;
+		}
+		// Types such as NumPy arrays only support indexing for certain values.
+		PyErr_Clear();
+	}
+	if (methods->nb_float != NULL) {
 		return PyNumber_Float(arg);
 	}
-	if (arg->ob_type->tp_as_number->nb_int != NULL) {
+	if (methods->nb_int != NULL) {
 		return PyNumber_Long(arg);
-	}
-	if (arg->ob_type->tp_as_number->nb_index != NULL) {
-		return PyNumber_Index(arg);
 	}
 	PyErr_SetString(PyExc_Exception, "invalid getnumber request (this should not occur)");
 	return NULL;
