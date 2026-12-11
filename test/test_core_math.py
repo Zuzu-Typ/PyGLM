@@ -232,8 +232,16 @@ def test_determinant_and_inverse_of_nondiagonal_matrix(matrix):
         pytest.param(glm.packUnorm2x16, glm.unpackUnorm2x16, (-0.25, 1.25), (0, 65535), "H", 65535, id="unorm16-clamp"),
         pytest.param(glm.packUnorm2x16, glm.unpackUnorm2x16, (0.25, 0.75), (16384, 49151), "H", 65535, id="unorm16-quantize"),
         pytest.param(glm.packSnorm2x16, glm.unpackSnorm2x16, (-2, 0.5), (-32767, 16384), "h", 32767, id="snorm16"),
+        pytest.param(
+            glm.packSnorm2x16, glm.unpackSnorm2x16, (0.5, -2), (16384, -32767), "h", 32767,
+            id="snorm16-high-bit",
+        ),
         pytest.param(glm.packUnorm4x8, glm.unpackUnorm4x8, (-1, 0.25, 0.75, 2), (0, 64, 191, 255), "B", 255, id="unorm8"),
         pytest.param(glm.packSnorm4x8, glm.unpackSnorm4x8, (-2, -0.25, 0.75, 2), (-127, -32, 95, 127), "b", 127, id="snorm8"),
+        pytest.param(
+            glm.packSnorm4x8, glm.unpackSnorm4x8, (2, -0.25, 0.75, -2), (127, -32, 95, -127), "b", 127,
+            id="snorm8-high-bit",
+        ),
     ],
 )
 def test_normalized_packing_clamps_rounds_and_preserves_channel_order(
