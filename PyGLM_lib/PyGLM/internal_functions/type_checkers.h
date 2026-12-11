@@ -263,8 +263,7 @@ struct PyGLMSingleTypeHolder { // supposed to only hold a single data type
 		PyObject* number = NULL;
 		if (!PyFloat_Check(o) && !PyLong_Check(o) &&
 			!PySequence_Check(o) && PyGLM_COULD_BE_NUMBER(o)) {
-			// Preserve the full precision of integer-like scalars.
-			number = PyIndex_Check(o) ? PyNumber_Index(o) : PyGLM_GetNumber(o);
+			number = PyGLM_GetNumber(o);
 			if (number == NULL) {
 				PyErr_Clear();
 				dtype = DType::NONE;

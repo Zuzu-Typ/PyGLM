@@ -546,6 +546,7 @@ def test_vector_sequence_accepts_numpy_scalars(sequence):
 
     components = sequence((np.uint64(2**63 + 1), np.uint64(2**64 - 1)))
     assert glm.u64vec2(components).to_tuple() == (2**63 + 1, 2**64 - 1)
+    assert glm.u64vec2(*components).to_tuple() == (2**63 + 1, 2**64 - 1)
 
 
 @pytest.mark.parametrize("sequence", [tuple, list])
@@ -555,7 +556,7 @@ def test_vector_sequence_accepts_other_real_numbers(sequence):
 
 
 @pytest.mark.parametrize("sequence", [tuple, list])
-def test_vector_sequence_prefers_index_over_float(sequence):
+def test_numeric_conversion_prefers_index_over_float(sequence):
     class IndexAndFloat:
         def __index__(self):
             return 2**53 + 1
@@ -565,6 +566,20 @@ def test_vector_sequence_prefers_index_over_float(sequence):
 
     components = sequence((IndexAndFloat(), 0))
     assert glm.i64vec2(components).to_tuple() == (2**53 + 1, 0)
+    assert glm.i64vec2(*components).to_tuple() == (2**53 + 1, 0)
+
+
+def test_numeric_conversion_falls_back_to_float():
+    class FloatWithUnsupportedIndex:
+        def __index__(self):
+            raise TypeError("index conversion unavailable")
+
+        def __float__(self):
+            return 1.25
+
+    value = FloatWithUnsupportedIndex()
+    assert glm.vec2(value, 0).to_tuple() == (1.25, 0.0)
+    assert glm.vec2((value, 0)).to_tuple() == (1.25, 0.0)
 
 
 def test_dvec_sequence_precision():
