@@ -4,7 +4,7 @@ on: [push, pull_request, workflow_dispatch]
 
 env:
   CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
-  CIBW_TEST_COMMAND: pytest "{project}/test/PyGLM_test.py" "{project}/test/PyGLM_typing_test.py" -v
+  CIBW_TEST_COMMAND: pytest "{project}/test" -v
 
 jobs:
   test-build:
@@ -139,8 +139,8 @@ jobs:
         if: matrix.platform == 'pyodide'
         run: python -m cibuildwheel --platform pyodide --output-dir wheelhouse
         env:
-          CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py test/PyGLM_typing_test.py -v
-          CIBW_TEST_SOURCES: test/PyGLM_test.py test/PyGLM_typing_test.py
+          CIBW_TEST_COMMAND: python -m pytest test -v
+          CIBW_TEST_SOURCES: test
 
       - name: Build source distribution
         if: matrix.name == 'manylinux_2_34 x86_64'
