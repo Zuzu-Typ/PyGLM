@@ -155,8 +155,8 @@ jobs:
         run: python -m cibuildwheel --platform ${{ matrix.platform }} --output-dir wheelhouse
         env:
           CIBW_TEST_COMMAND: >-
-            pytest "{project}/test/PyGLM_test.py"
-            ${{ matrix.platform == 'windows' && matrix.archs == 'AMD64' && '"{project}/test/PyGLM_typing_test.py"' || '' }}
+            pytest "{project}/test"
+            ${{ (matrix.platform != 'windows' || matrix.archs != 'AMD64') && '--ignore="{project}/test/PyGLM_typing_test.py"' || '' }}
             -v
           CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
           CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
@@ -179,8 +179,8 @@ jobs:
         if: matrix.platform == 'pyodide'
         run: python -m cibuildwheel --platform pyodide --output-dir wheelhouse
         env:
-          CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py -v
-          CIBW_TEST_SOURCES: test/PyGLM_test.py
+          CIBW_TEST_COMMAND: python -m pytest test --ignore=test/PyGLM_typing_test.py -v
+          CIBW_TEST_SOURCES: test
 
       - name: Build source distribution
         if: matrix.name == 'manylinux_2_34 x86_64'

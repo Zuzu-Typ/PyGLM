@@ -186,7 +186,7 @@ glmArray_reinterpret_cast(glmArray* self, PyObject* arg) {
 
 			out->itemCount = out->nBytes / out->itemSize;
 
-			out->readonly = 0;
+			out->readonly = self->readonly;
 
 			out->reference = PyGLM_INCREF(((PyObject*)self));
 
@@ -269,7 +269,7 @@ glmArray_reinterpret_cast(glmArray* self, PyObject* arg) {
 
 			out->itemCount = out->nBytes / out->itemSize;
 
-			out->readonly = 0;
+			out->readonly = self->readonly;
 
 			out->setShape(0);
 
@@ -779,215 +779,133 @@ static PyObject* glmArray_get(glmArray* self, Py_ssize_t index) {
 	return NULL;
 }
 
-static int 
+struct glmArrayBufferInfo {
+	Py_ssize_t shape[3];
+	Py_ssize_t strides[3];
+	char format[2];
+	void* copy;
+};
+
+static int
 glmArray_getbuffer(glmArray* self, Py_buffer* view, int flags) {
 	if (view == NULL) {
 		PyErr_SetString(PyExc_ValueError, "NULL view in getbuffer");
 		return -1;
 	}
 
-	view->obj = (PyObject*)self;
-	view->buf = self->data;
-	view->len = self->nBytes;
-	view->readonly = 0;
-	view->itemsize = self->dtSize;
-	if (flags & PyBUF_FORMAT) {
-		view->format = (char*)PyMem_Malloc(sizeof(char)*2);
-		view->format[0] = self->format;
-		view->format[1] = '\x00';
+	view->obj = NULL;
+	const bool writable = (flags & PyBUF_WRITABLE) != 0;
+	if (self->readonly && writable) {
+		PyErr_SetString(PyExc_BufferError, "This array is read-only.");
+		return -1;
 	}
-	else {
-		view->format = NULL;
-	}
+
+	Py_ssize_t shape[3] = {self->itemCount};
+	Py_ssize_t strides[3] = {self->itemSize};
+	Py_buffer source = {};
+	source.buf = self->data;
+	source.len = self->nBytes;
+	source.itemsize = self->dtSize;
+	source.readonly = self->readonly;
+	source.ndim = 1;
+	source.shape = shape;
+	source.strides = strides;
+
 	if (self->glmType == PyGLM_TYPE_MAT) {
-		const int C = self->getShape(0);
-		const int R = self->getShape(1);
-
-		view->ndim = 3;
-		if (flags == 0 || (flags & (PyBUF_ANY_CONTIGUOUS | PyBUF_F_CONTIGUOUS | PyBUF_C_CONTIGUOUS)) == PyBUF_STRIDES) { // strided, non contiguous buffer
-			view->shape = (Py_ssize_t*)PyMem_Malloc(3 * sizeof(Py_ssize_t));
-			if (view->shape != NULL) {
-				view->shape[0] = self->itemCount;
-				view->shape[1] = R;
-				view->shape[2] = C;
-			}
-
-			view->strides = (Py_ssize_t*)PyMem_Malloc(3 * sizeof(Py_ssize_t));
-			if (view->strides != NULL) {
-				view->strides[0] = self->dtSize * C * R;
-				view->strides[1] = self->dtSize;
-				view->strides[2] = R * self->dtSize;
-			}
-		}
-		else if ((flags & PyBUF_WRITABLE) == 0 && ((flags & PyBUF_STRIDES) == PyBUF_ND || (flags & PyBUF_ANY_CONTIGUOUS) == PyBUF_ANY_CONTIGUOUS || (flags & PyBUF_C_CONTIGUOUS) == PyBUF_C_CONTIGUOUS)) {
-			view->shape = (Py_ssize_t*)PyMem_Malloc(3 * sizeof(Py_ssize_t));
-			if (view->shape != NULL) {
-				view->shape[0] = self->itemCount;
-				view->shape[1] = R;
-				view->shape[2] = C;
-			}
-
-			view->strides = (Py_ssize_t*)PyMem_Malloc(3 * sizeof(Py_ssize_t));
-			if (view->strides != NULL) {
-				view->strides[0] = self->dtSize * C * R;
-				view->strides[1] = C * self->dtSize;
-				view->strides[2] = self->dtSize;
-			}
-
-			view->readonly = 1;
-			view->buf = PyMem_Malloc(self->nBytes);
-			if (view->buf != NULL) {
-				const Py_ssize_t dataStride0 = self->dtSize * C * R;
-				const Py_ssize_t bufStride0 = self->dtSize * C * R;
-				const Py_ssize_t dataStride1 = self->dtSize;
-				const Py_ssize_t bufStride1 = self->dtSize * C;
-				const Py_ssize_t dataStride2 = self->dtSize * R;
-				const Py_ssize_t bufStride2 = self->dtSize;
-
-				for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-					for (Py_ssize_t c = 0; c < C; c++) {
-						for (Py_ssize_t r = 0; r < R; r++) {
-							memcpy(((char*)view->buf) + (i * bufStride0 + r * bufStride1 + c * bufStride2), ((char*)self->data) + (i * dataStride0 + r * dataStride1 + c * dataStride2), self->dtSize);
-						}
-					}
-				}
-			}
-		}
-		else if ((flags & PyBUF_WRITABLE) == 0 && (flags & PyBUF_F_CONTIGUOUS) == PyBUF_F_CONTIGUOUS) {
-			view->shape = (Py_ssize_t*)PyMem_Malloc(3 * sizeof(Py_ssize_t));
-			if (view->shape != NULL) {
-				view->shape[0] = self->itemCount;
-				view->shape[1] = R;
-				view->shape[2] = C;
-			}
-
-			view->strides = (Py_ssize_t*)PyMem_Malloc(3 * sizeof(Py_ssize_t));
-			if (view->strides != NULL) {
-				view->strides[0] = self->dtSize;
-				view->strides[1] = C * self->dtSize;
-				view->strides[2] = self->dtSize * C * R;
-			}
-
-			view->readonly = 1;
-			view->buf = PyMem_Malloc(self->nBytes);
-			if (view->buf != NULL) {
-				const Py_ssize_t dataStride0 = self->dtSize * C * R;
-				const Py_ssize_t bufStride0 = self->dtSize;
-				const Py_ssize_t dataStride1 = self->dtSize;
-				const Py_ssize_t bufStride1 = self->dtSize * C;
-				const Py_ssize_t dataStride2 = self->dtSize * R;
-				const Py_ssize_t bufStride2 = self->dtSize * C * R;
-
-				for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-					for (Py_ssize_t c = 0; c < C; c++) {
-						for (Py_ssize_t r = 0; r < R; r++) {
-							memcpy(((char*)view->buf) + (i * bufStride0 + r * bufStride1 + c * bufStride2), ((char*)self->data) + (i * dataStride0 + r * dataStride1 + c * dataStride2), self->dtSize);
-						}
-					}
-				}
-			}
-		}
-		else {
-			PyErr_SetString(PyExc_BufferError, "This type of buffer is not supported.");
-			PyMem_Free(view->format);
-			view->format = NULL;
-			view->obj = NULL;
-			view->buf = NULL;
-			return -1;
-		}
+		// Shape is (matrix, row, column), with each matrix stored column-major.
+		source.ndim = 3;
+		shape[1] = self->getShape(1);
+		shape[2] = self->getShape(0);
+		strides[1] = self->dtSize;
+		strides[2] = shape[1] * self->dtSize;
 	}
 	else if (self->glmType == PyGLM_TYPE_VEC || self->glmType == PyGLM_TYPE_QUA) {
-		const int L = (self->glmType == PyGLM_TYPE_VEC) ? self->getShape() : 4;
+		source.ndim = 2;
+		shape[1] = self->glmType == PyGLM_TYPE_VEC ? self->getShape() : 4;
+		strides[1] = self->dtSize;
+	}
 
-		view->ndim = 2;
-		if ((flags & PyBUF_F_CONTIGUOUS) == PyBUF_F_CONTIGUOUS && ((flags & PyBUF_WRITABLE) || L == 1)) {
-			view->shape = (Py_ssize_t*)PyMem_Malloc(2 * sizeof(Py_ssize_t));
-			if (view->shape != NULL) {
-				view->shape[0] = self->itemCount;
-				view->shape[1] = L;
-			}
-			view->strides = (Py_ssize_t*)PyMem_Malloc(2 * sizeof(Py_ssize_t));
-			if (view->strides != NULL) {
-				view->strides[0] = self->dtSize;
-				view->strides[1] = L * self->dtSize;
-			}
+	const bool wantShape = (flags & PyBUF_ND) != 0;
+	const bool wantStrides = (flags & PyBUF_STRIDES) == PyBUF_STRIDES;
+	const bool wantFormat = (flags & PyBUF_FORMAT) != 0;
+	const bool requireC = (wantShape && !wantStrides) ||
+		(flags & PyBUF_C_CONTIGUOUS) == PyBUF_C_CONTIGUOUS;
+	const bool requireF = (flags & PyBUF_F_CONTIGUOUS) == PyBUF_F_CONTIGUOUS;
+	const bool requireAny = (flags & PyBUF_ANY_CONTIGUOUS) == PyBUF_ANY_CONTIGUOUS;
 
-			if (L != 1) {
-				view->readonly = 1;
-				view->buf = PyMem_Malloc(view->len);
-				if (view->buf != NULL) {
-					const Py_ssize_t dataStride0 = self->dtSize * L;
-					const Py_ssize_t bufStride0 = self->dtSize;
-					const Py_ssize_t dataStride1 = self->dtSize;
-					const Py_ssize_t bufStride1 = self->dtSize * L;
+	char copyOrder = 0;
+	if (requireC && !PyBuffer_IsContiguous(&source, 'C')) {
+		copyOrder = 'C';
+	}
+	if (requireF && !PyBuffer_IsContiguous(&source, 'F')) {
+		copyOrder = 'F';
+	}
+	if (requireAny && !requireC && !requireF && !PyBuffer_IsContiguous(&source, 'A')) {
+		copyOrder = 'C';
+	}
+	if (copyOrder && (writable || (requireC && requireF))) {
+		PyErr_SetString(PyExc_BufferError, "The requested contiguous buffer cannot share array storage.");
+		return -1;
+	}
 
-					for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-						for (Py_ssize_t l = 0; l < L; l++) {
-							memcpy(((char*)view->buf) + (i * bufStride0 + l * bufStride1), ((char*)self->data) + (i * dataStride0 + l * dataStride1), self->dtSize);
-						}
-					}
-				}
-			}
+	Py_buffer result = source;
+	result.ndim = wantShape ? source.ndim : 1;
+	result.shape = NULL;
+	result.strides = NULL;
+
+	if (wantShape || wantFormat) {
+		glmArrayBufferInfo* info = (glmArrayBufferInfo*)PyMem_Malloc(sizeof(glmArrayBufferInfo));
+		if (info == NULL) {
+			PyErr_NoMemory();
+			return -1;
 		}
-		else {
-			if (flags & PyBUF_ND) {
-				view->shape = (Py_ssize_t*)PyMem_Malloc(2 * sizeof(Py_ssize_t));
-				if (view->shape != NULL) {
-					view->shape[0] = self->itemCount;
-					view->shape[1] = L;
-				}
+		info->copy = NULL;
+		result.internal = info;
+
+		if (copyOrder) {
+			info->copy = PyMem_Malloc(source.len);
+			if (info->copy == NULL) {
+				PyMem_Free(info);
+				PyErr_NoMemory();
+				return -1;
 			}
-			else {
-				view->shape = NULL;
+			if (PyBuffer_ToContiguous(info->copy, &source, source.len, copyOrder) < 0) {
+				PyMem_Free(info->copy);
+				PyMem_Free(info);
+				return -1;
 			}
-			if ((flags & PyBUF_STRIDES) == PyBUF_STRIDES) {
-				view->strides = (Py_ssize_t*)PyMem_Malloc(2 * sizeof(Py_ssize_t));
-				if (view->strides != NULL) {
-					view->strides[0] = L * self->dtSize;
-					view->strides[1] = self->dtSize;
-				}
-			}
-			else {
-				view->strides = NULL;
-			}
+			result.buf = info->copy;
+			result.readonly = 1;
+			PyBuffer_FillContiguousStrides(source.ndim, shape, strides, self->dtSize, copyOrder);
+		}
+
+		if (wantShape) {
+			memcpy(info->shape, shape, source.ndim * sizeof(Py_ssize_t));
+			result.shape = info->shape;
+		}
+		if (wantStrides) {
+			memcpy(info->strides, strides, source.ndim * sizeof(Py_ssize_t));
+			result.strides = info->strides;
+		}
+		if (wantFormat) {
+			info->format[0] = self->format;
+			info->format[1] = '\x00';
+			result.format = info->format;
 		}
 	}
-	else if (self->glmType == PyGLM_TYPE_CTYPES) {
-		view->ndim = 1;
-		if (flags & PyBUF_ND) {
-			view->shape = (Py_ssize_t*)PyMem_Malloc(sizeof(Py_ssize_t));
-			if (view->shape != NULL) {
-				view->shape[0] = self->itemCount;
-			}
-		}
-		else {
-			view->shape = NULL;
-		}
-		if ((flags & PyBUF_STRIDES) == PyBUF_STRIDES) {
-			view->strides = (Py_ssize_t*)PyMem_Malloc(sizeof(Py_ssize_t));
-			if (view->strides != NULL) {
-				view->strides[0] = self->dtSize;
-			}
-		}
-		else {
-			view->strides = NULL;
-		}
-	}
-	
-	view->suboffsets = NULL;
-	view->internal = NULL;
-	Py_INCREF(self);
+
+	*view = result;
+	view->obj = PyGLM_INCREF((PyObject*)self);
 	return 0;
 }
 
-static void 
-glmArray_releasebuffer(PyObject* self, Py_buffer* view) {
-	PyMem_Free(view->shape);
-	PyMem_Free(view->strides);
-	PyMem_Free(view->format);
-
-	if (view->readonly) {
-		PyMem_Free(view->buf);
+static void
+glmArray_releasebuffer(PyObject*, Py_buffer* view) {
+	glmArrayBufferInfo* info = (glmArrayBufferInfo*)view->internal;
+	if (info != NULL) {
+		// Only the temporary copy is owned by this view.
+		PyMem_Free(info->copy);
+		PyMem_Free(info);
 	}
 }
 
