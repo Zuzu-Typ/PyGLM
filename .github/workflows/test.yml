@@ -120,11 +120,6 @@ jobs:
             platform: android
             archs: arm64_v8a
             build: cp315-android_*
-          - name: Android x86_64
-            os: ubuntu-latest
-            platform: android
-            archs: x86_64
-            build: cp315-android_*
           - name: Pyodide wasm32
             os: ubuntu-latest
             platform: pyodide
