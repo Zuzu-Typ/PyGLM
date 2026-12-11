@@ -2830,7 +2830,9 @@ mat_getbuffer(mat<C, R, T>* self, Py_buffer* view, int flags) {
 		PyErr_SetString(PyExc_ValueError, "NULL view in getbuffer");
 		return -1;
 	}
-	if ((flags & PyBUF_C_CONTIGUOUS) == PyBUF_C_CONTIGUOUS) {
+	const bool wantShape = (flags & PyBUF_ND) != 0;
+	const bool wantStrides = (flags & PyBUF_STRIDES) == PyBUF_STRIDES;
+	if ((wantShape && !wantStrides) || (flags & PyBUF_C_CONTIGUOUS) == PyBUF_C_CONTIGUOUS) {
 		PyErr_SetString(PyExc_BufferError, "This type of buffer is not supported.");
 		view->obj = NULL;
 		return -1;
@@ -2849,8 +2851,8 @@ mat_getbuffer(mat<C, R, T>* self, Py_buffer* view, int flags) {
 	else {
 		view->format = NULL;
 	}
-	view->ndim = 2;
-	if (flags & PyBUF_ND) {
+	view->ndim = wantShape ? 2 : 1;
+	if (wantShape) {
 		view->shape = (Py_ssize_t*)PyMem_Malloc(2 * sizeof(Py_ssize_t));
 		if (view->shape != NULL) {
 			view->shape[0] = R;
@@ -2860,7 +2862,7 @@ mat_getbuffer(mat<C, R, T>* self, Py_buffer* view, int flags) {
 	else {
 		view->shape = NULL;
 	}
-	if ((flags & PyBUF_STRIDES) == PyBUF_STRIDES) {
+	if (wantStrides) {
 		view->strides = (Py_ssize_t*)PyMem_Malloc(2 * sizeof(Py_ssize_t));
 		if (view->strides != NULL) {
 			view->strides[0] = sizeof(T);

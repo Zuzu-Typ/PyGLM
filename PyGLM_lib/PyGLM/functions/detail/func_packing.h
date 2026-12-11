@@ -39,7 +39,7 @@ packUnorm2x16_(PyObject*, PyObject* arg) {
 	PyGLM_PTI_Init0(arg, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_FLOAT);
 	if (PyGLM_Vec_PTI_Check0(2, float, arg)) {
 		glm::vec2 o = PyGLM_Vec_PTI_Get0(2, float, arg);
-		return PyLong_FromLong((long)glm::packUnorm2x16(o));
+		return PyLong_FromUnsignedLong(glm::packUnorm2x16(o));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for packUnorm2x16(): ", arg);
 	return NULL;
@@ -59,7 +59,7 @@ packSnorm2x16_(PyObject*, PyObject* arg) {
 	PyGLM_PTI_Init0(arg, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_FLOAT);
 	if (PyGLM_Vec_PTI_Check0(2, float, arg)) {
 		glm::vec2 o = PyGLM_Vec_PTI_Get0(2, float, arg);
-		return PyLong_FromLong((long)glm::packSnorm2x16(o));
+		return PyLong_FromUnsignedLong(glm::packSnorm2x16(o));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for packSnorm2x16(): ", arg);
 	return NULL;
@@ -79,7 +79,7 @@ packUnorm4x8_(PyObject*, PyObject* arg) {
 	PyGLM_PTI_Init0(arg, PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_FLOAT);
 	if (PyGLM_Vec_PTI_Check0(4, float, arg)) {
 		glm::vec4 o = PyGLM_Vec_PTI_Get0(4, float, arg);
-		return PyLong_FromLong((long)glm::packUnorm4x8(o));
+		return PyLong_FromUnsignedLong(glm::packUnorm4x8(o));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for packUnorm4x8(): ", arg);
 	return NULL;
@@ -99,7 +99,7 @@ packSnorm4x8_(PyObject*, PyObject* arg) {
 	PyGLM_PTI_Init0(arg, PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_FLOAT);
 	if (PyGLM_Vec_PTI_Check0(4, float, arg)) {
 		glm::vec4 o = PyGLM_Vec_PTI_Get0(4, float, arg);
-		return PyLong_FromLong((long)glm::packSnorm4x8(o));
+		return PyLong_FromUnsignedLong(glm::packSnorm4x8(o));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for packSnorm4x8(): ", arg);
 	return NULL;

@@ -12,10 +12,11 @@ ternary_if_else(PyObject*, PyObject* args) {
 	PyObject* b, * x, * y;
 	PyGLM_Arg_Unpack_3O(args, "if_else", b, x, y);
 
-	if (PyObject_IsTrue(b)) {
-		return PyGLM_INCREF(x);
+	const int isTrue = PyObject_IsTrue(b);
+	if (isTrue < 0) {
+		return NULL;
 	}
-	return PyGLM_INCREF(y);
+	return PyGLM_INCREF(isTrue ? x : y);
 }
 
 #define TERNARY_METHODS \
