@@ -12,7 +12,7 @@ env:
 
 jobs:
   build_wheels_windows:
-    name: Build wheels on ${{ matrix.os }} (${{ matrix.arch }})
+    name: Build wheels on ${{ matrix.os }} (${{ matrix.arch }}${{ matrix.suffix }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -21,9 +21,18 @@ jobs:
             os: windows-latest
           - arch: ARM64
             os: windows-11-arm
+            skip: 'cp39-win_arm64 cp310-win_arm64'
+          # NumPy has no Windows ARM64 wheels for CPython 3.9 or 3.10.
+          - arch: ARM64
+            os: windows-11-arm
+            suffix: '-cp39-cp310'
+            build: 'cp39-win_arm64 cp310-win_arm64'
         
     env:
       CIBW_ARCHS: ${{matrix.arch}}
+      CIBW_BUILD: ${{ matrix.build || 'cp3*' }}
+      CIBW_SKIP: ${{ matrix.skip }}
+      CIBW_TEST_REQUIRES: ${{ matrix.build && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -43,7 +52,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: artifact-win-${{matrix.arch}}
+          name: artifact-win-${{matrix.arch}}${{ matrix.suffix }}
           path: ./wheelhouse/*.whl
           
   build_wheels_mac:
