@@ -63,7 +63,7 @@ vec1_init(vec<1, T> *self, PyObject *args, PyObject *kwds)
 			return 0;
 		}
 
-		PyGLM_PTI_Init0(arg, PyGLM_T_ANY_VEC | PyGLM_SHAPE_1 | PyGLM_DT_ALL);
+		pti0.init(arg, PyGLM_T_ANY_VEC | PyGLM_SHAPE_1 | PyGLM_DT_ALL);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg)) {
 			self->super_type = PyGLM_Vec_PTI_Get0(1, float, arg);
 			return 0;
@@ -149,7 +149,7 @@ vec2_init(vec<2, T> *self, PyObject *args, PyObject *kwds)
 				return 0;
 			}
 
-			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_2 | PyGLM_DT_ALL);
+			pti0.init(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_2 | PyGLM_DT_ALL);
 			if (PyGLM_Vec_PTI_Check0(2, float, arg1)) {
 				self->super_type = PyGLM_Vec_PTI_Get0(2, float, arg1);
 				return 0;
@@ -237,7 +237,7 @@ vec3_init(vec<3, T> *self, PyObject *args, PyObject *kwds)
 				return 0;
 			}
 
-			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_3 | PyGLM_DT_ALL);
+			pti0.init(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_3 | PyGLM_DT_ALL);
 			if (PyGLM_Vec_PTI_Check0(3, float, arg1)) {
 				self->super_type = PyGLM_Vec_PTI_Get0(3, float, arg1);
 				return 0;
@@ -346,7 +346,7 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 				return 0;
 			}
 
-			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_4 | PyGLM_DT_ALL);
+			pti0.init(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_4 | PyGLM_DT_ALL);
 			if (PyGLM_Vec_PTI_Check0(4, float, arg1)) {
 				self->super_type = PyGLM_Vec_PTI_Get0(4, float, arg1);
 				return 0;
@@ -1098,7 +1098,7 @@ vec_pow(PyObject * obj1, PyObject * obj2, PyObject * obj3) {
 			return NULL;
 		}
 
-		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get3(L, T, obj3);
+		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get2(L, T, obj3);
 
 		return pack_vec<L, T>(glm::mod(glm::pow(glm::vec<L, T>(f), ((vec<L, T>*)obj2)->super_type), o3));
 	}
@@ -1131,7 +1131,7 @@ vec_pow(PyObject * obj1, PyObject * obj2, PyObject * obj3) {
 			return NULL;
 		}
 
-		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get3(L, T, obj3);
+		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get2(L, T, obj3);
 
 		return pack_vec<L, T>(glm::mod(glm::pow(o, glm::vec<L, T>(f)), o3));
 	}

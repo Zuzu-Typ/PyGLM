@@ -1104,7 +1104,7 @@ glmArray_from_numbers_init(glmArray* out, PyObject* tuple, Py_ssize_t& argCount)
 	T* values = reinterpret_cast<T*>(out->data);
 
 	for (Py_ssize_t i = 1; i < argCount; i++) {
-		PyObject* element = PyGLM_TupleOrList_GET_ITEM(tuple, i);
+		PyObject* element = PyTuple_GET_ITEM(tuple, i);
 		if (!PyGLM_Number_Check(element)) {
 			PyGLM_TYPEERROR_O("Invalid argument type(s) for from_number(). Expected only numbers, got ", element);
 			return false;
@@ -2438,11 +2438,11 @@ glmArray_init_ctypes_iter(glmArray* self, PyObject* firstElement, PyObject* iter
 	return 0;
 }
 
-#define GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(T) if (firstElementType == UNBRACKET (PyGLM_CTYPES_TYPE<T>())) {return UNBRACKET (glmArray_init_ctypes_tuple_or_list<T>(self, args, argCount));}
+#define GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(T) if (firstElementType == UNBRACKET (PyGLM_CTYPES_TYPE<T>())) {return UNBRACKET (glmArray_init_ctypes_tuple<T>(self, args, argCount));}
 
 template<typename T>
 static int
-glmArray_init_ctypes_tuple_or_list(glmArray* self, PyObject* args, Py_ssize_t argCount) {
+glmArray_init_ctypes_tuple(glmArray* self, PyObject* args, Py_ssize_t argCount) {
 	self->itemCount = argCount;
 	self->dtSize = sizeof(T);
 	self->itemSize = sizeof(T);
@@ -2458,7 +2458,7 @@ glmArray_init_ctypes_tuple_or_list(glmArray* self, PyObject* args, Py_ssize_t ar
 	}
 	T* dataAsTPtr = (T*)self->data;
 	for (Py_ssize_t i = 0; i < argCount; i++) {
-		ctypes_helper* currentArg = (ctypes_helper*)PyGLM_TupleOrList_GET_ITEM(args, i);
+		ctypes_helper* currentArg = (ctypes_helper*)PyTuple_GET_ITEM(args, i);
 		if (Py_TYPE(currentArg) != self->subtype) {
 			PyGLM_free(self->data);
 			PyErr_SetString(PyExc_TypeError, "arrays have to be initialized with arguments of the same type");
@@ -2504,12 +2504,12 @@ return 0
 
 static int 
 glmArray_init(glmArray* self, PyObject* args, PyObject* kwds) {
-	Py_ssize_t argCount = PyGLM_TupleOrList_GET_SIZE(args);
+	Py_ssize_t argCount = PyTuple_GET_SIZE(args);
 	if (argCount == 0) {
 		PyErr_SetString(PyExc_TypeError, "cannot create an empty array");
 		return -1;
 	}
-	PyObject* firstElement = PyGLM_TupleOrList_GET_ITEM(args, 0);
+	PyObject* firstElement = PyTuple_GET_ITEM(args, 0);
 	PyTypeObject* firstElementType = Py_TYPE(firstElement);
 
 	// PyGLM types
@@ -2533,35 +2533,41 @@ glmArray_init(glmArray* self, PyObject* args, PyObject* kwds) {
 		}
 		char* dataAsCharPtr = reinterpret_cast<char*>(self->data);
 		for (Py_ssize_t i = 0; i < argCount; i++) {
-			PyObject* currentArg = PyGLM_TupleOrList_GET_ITEM(args, i);
-			if (Py_TYPE(currentArg) == self->subtype) {
-				memcpy(dataAsCharPtr + (i * self->itemSize), pto->getDataOf(currentArg), self->itemSize);
+			PyObject* currentArg = PyTuple_GET_ITEM(args, i);
+			PyTypeObject* currentType = Py_TYPE(currentArg);
+			const char* elementData = NULL;
+			if (currentType == self->subtype) {
+				elementData = reinterpret_cast<PyGLMTypeObject*>(currentType)->getDataOf(currentArg);
 			}
-			else if (self->glmType == PyGLM_TYPE_VEC && (((PyGLMTypeObject*)(Py_TYPE(currentArg)))->PTI_info & (pto->PTI_info | PyGLM_T_MVEC)) == ((PyGLMTypeObject*)(Py_TYPE(currentArg)))->PTI_info) {
-				memcpy(dataAsCharPtr + (i * self->itemSize), ((PyGLMTypeObject*)(Py_TYPE(currentArg)))->getDataOf(currentArg), self->itemSize);
+			else if (self->glmType == PyGLM_TYPE_VEC && PyGLM_PTI_GET_TYPE(currentArg) == PyGLM_T_MVEC) {
+				PyGLMTypeObject* columnType = reinterpret_cast<PyGLMTypeObject*>(currentType);
+				if ((columnType->PTI_info & (pto->PTI_info | PyGLM_T_MVEC)) == columnType->PTI_info) {
+					elementData = columnType->getDataOf(currentArg);
+				}
 			}
-			else {
+			if (elementData == NULL) {
 				PyGLM_free(self->data);
 				PyErr_SetString(PyExc_TypeError, "arrays have to be initialized with arguments of the same glm type");
 				return -1;
 			}
+			memcpy(dataAsCharPtr + (i * self->itemSize), elementData, self->itemSize);
 		}
 		return 0;
 	}
 
 	// ctypes
 	if (PyGLM_Ctypes_CheckType(firstElementType)) {
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(float);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(double);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(int8);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(int16);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(int32);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(int64);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(uint8);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(uint16);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(uint32);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(uint64);
-		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE_OR_LIST(bool);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(float);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(double);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(int8);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(int16);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(int32);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(int64);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(uint8);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(uint16);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(uint32);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(uint64);
+		GLM_ARRAY_INIT_IF_IS_CTYPES_TUPLE(bool);
 	}
 
 	if (PyType_FastSubclass(firstElementType, Py_TPFLAGS_TYPE_SUBCLASS)) {
@@ -2670,8 +2676,17 @@ glmArray_init(glmArray* self, PyObject* args, PyObject* kwds) {
 		}
 
 		// lists or tuples
-		if (PyGLM_TupleOrList_Check(firstElement)) {
+		if (PyTuple_Check(firstElement)) {
 			return glmArray_init(self, firstElement, NULL);
+		}
+		if (PyList_Check(firstElement)) {
+			PyObject* snapshot = PyList_AsTuple(firstElement);
+			if (snapshot == NULL) {
+				return -1;
+			}
+			const int result = glmArray_init(self, snapshot, NULL);
+			Py_DECREF(snapshot);
+			return result;
 		}
 
 		// buffer protocol

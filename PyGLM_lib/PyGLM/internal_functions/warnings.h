@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "error_functions.h"
 
 #define PyGLM_FREXP_WARNING					1 // This warning is deprecated
@@ -9,7 +11,7 @@
 #define PyGLM_OVERFLOW_WARNING				5
 #define PyGLM_ARGUMENT_DEPRECATION_WARNING	6
 
-static unsigned long long PyGLM_SHOW_WARNINGS = 18446744073709551615ull;
+static std::atomic<unsigned int> PyGLM_SHOW_WARNINGS{~0u};
 
 PyDoc_STRVAR(silence_docstr,
 	"silence(ID: int) -> None\n"
@@ -19,16 +21,17 @@ PyDoc_STRVAR(silence_docstr,
 static PyObject*
 silence(PyObject*, PyObject* arg) {
 	if (PyLong_Check(arg)) {
-		unsigned long long warning_id = static_cast<unsigned long long>(PyLong_AS_LONG(arg));
-		if (warning_id < 0 || warning_id > 6) {
+		int overflow;
+		const long warning_id = PyLong_AsLongAndOverflow(arg, &overflow);
+		if (overflow || warning_id < 0 || warning_id > PyGLM_ARGUMENT_DEPRECATION_WARNING) {
 			PyErr_SetString(PyExc_ValueError, "the specified warning does not exist.");
 			return NULL;
 		}
 		if (warning_id == 0) {
-			PyGLM_SHOW_WARNINGS = 0;
+			PyGLM_SHOW_WARNINGS.store(0, std::memory_order_relaxed);
 		}
 		else {
-			PyGLM_SHOW_WARNINGS &= (PyGLM_SHOW_WARNINGS ^ (1ull << (warning_id - 1)));
+			PyGLM_SHOW_WARNINGS.fetch_and(~(1u << warning_id), std::memory_order_relaxed);
 		}
 		Py_RETURN_NONE;
 	}

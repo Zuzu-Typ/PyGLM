@@ -24,16 +24,12 @@
 
 #define PyGLM_TupleOrList_Check(op) PyType_FastSubclass(Py_TYPE(op), (Py_TPFLAGS_TUPLE_SUBCLASS | Py_TPFLAGS_LIST_SUBCLASS))
 
-#define PyGLM_TupleOrList_GET_SIZE(op) Py_SIZE(op)
-
-#define PyGLM_TupleOrList_GET_ITEM(op, i) ((PyTuple_Check(op)) ? (((PyTupleObject *)(op))->ob_item[i]) : (((PyListObject *)(op))->ob_item[i]))
-
 #define PyGLM_PREPROCESSOR_TOSTRING_ID(x)  #x
 #define PyGLM_PREPROCESSOR_TOSTRING(x)  PyGLM_PREPROCESSOR_TOSTRING_ID(x)
 
 #define PyGLM_WARN(id, msg) PyGLM_WARN_TYPE(id, PyExc_UserWarning, msg)
 
-#define PyGLM_WARN_TYPE(id, type, msg) if (PyGLM_SHOW_WARNINGS & (1ull << id)) PyErr_WarnEx(type, msg "\nYou can silence this warning by calling glm.silence(" PyGLM_PREPROCESSOR_TOSTRING(id) ")", 1)
+#define PyGLM_WARN_TYPE(id, type, msg) if (PyGLM_SHOW_WARNINGS.load(std::memory_order_relaxed) & (1u << id)) PyErr_WarnEx(type, msg "\nYou can silence this warning by calling glm.silence(" PyGLM_PREPROCESSOR_TOSTRING(id) ")", 1)
 
 #define PyGLM_free(ptr) PyMem_Free(ptr); ptr = NULL;
 

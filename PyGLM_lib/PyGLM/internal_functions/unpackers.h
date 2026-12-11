@@ -51,8 +51,6 @@ static bool unpack_mat(PyObject* value, glm::mat<C, R, T>& out) {
 	return false;
 }
 
-#define unpack_matN(C, R, T, o, N) (sourceType ## N == NORMAL) ? (((UNBRACKET(mat<C,R,T>*)) o)->super_type) : PTI ## N.getMat<C,R,T>()
-
 template<int C, int R, typename T>
 static glm::mat<C, R, T> unpack_mat(PyObject* value) {
 	glm::mat<C, R, T> out;

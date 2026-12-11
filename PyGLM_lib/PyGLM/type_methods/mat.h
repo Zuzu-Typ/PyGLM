@@ -96,7 +96,7 @@ mat2x2_init(mat<2, 2, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat2x2s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_2x2 | PyGLM_DT_MAT_ALL); 
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_2x2 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(2, 2, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(2, 2, float, arg1);
 			return 0;
@@ -214,7 +214,7 @@ mat2x3_init(mat<2, 3, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat2x3s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_2x3 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_2x3 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(2, 3, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(2, 3, float, arg1);
 			return 0;
@@ -334,7 +334,7 @@ mat2x4_init(mat<2, 4, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat2x4s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_2x4 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_2x4 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(2, 4, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(2, 4, float, arg1);
 			return 0;
@@ -452,7 +452,7 @@ mat3x2_init(mat<3, 2, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat3x2s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x2 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x2 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(3, 2, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(3, 2, float, arg1);
 			return 0;
@@ -580,7 +580,7 @@ mat3x3_init(mat<3, 3, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat3x3s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(3, 3, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(3, 3, float, arg1);
 			return 0;
@@ -599,7 +599,7 @@ mat3x3_init(mat<3, 3, T> *self, PyObject *args, PyObject *)
 		}
 
 		// quaternions
-		PyGLM_PTI_Init0(arg1, PyGLM_T_QUA | PyGLM_PTI_GetDT(T));
+		pti0.init(arg1, PyGLM_T_QUA | PyGLM_PTI_GetDT(T));
 		if (!PyGLM_PTI_IsNone(0)) {
 			self->super_type = glm::mat3_cast(PyGLM_Qua_PTI_Get0(T, arg1));
 			return 0;
@@ -719,7 +719,7 @@ mat3x4_init(mat<3, 4, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat3x4s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x4 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_3x4 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(3, 4, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(3, 4, float, arg1);
 			return 0;
@@ -847,7 +847,7 @@ mat4x2_init(mat<4, 2, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat4x2s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_4x2 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_4x2 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(4, 2, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(4, 2, float, arg1);
 			return 0;
@@ -985,7 +985,7 @@ mat4x3_init(mat<4, 3, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat4x3s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_4x3 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_4x3 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(4, 3, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(4, 3, float, arg1);
 			return 0;
@@ -1128,7 +1128,7 @@ mat4x4_init(mat<4, 4, T> *self, PyObject *args, PyObject *)
 		}
 
 		// mat4x4s with different data types
-		PyGLM_PTI_Init0(arg1, PyGLM_T_MAT | PyGLM_SHAPE_4x4 | PyGLM_DT_MAT_ALL);
+		pti0.init(arg1, PyGLM_T_MAT | PyGLM_SHAPE_4x4 | PyGLM_DT_MAT_ALL);
 		if (PyGLM_Mat_PTI_Check0(4, 4, float, arg1)) {
 			self->super_type = PyGLM_Mat_PTI_Get0(4, 4, float, arg1);
 			return 0;
@@ -1147,7 +1147,7 @@ mat4x4_init(mat<4, 4, T> *self, PyObject *args, PyObject *)
 		}
 
 		// quaternions
-		PyGLM_PTI_Init0(arg1, PyGLM_T_QUA | PyGLM_PTI_GetDT(T));
+		pti0.init(arg1, PyGLM_T_QUA | PyGLM_PTI_GetDT(T));
 		if (!PyGLM_PTI_IsNone(0)) {
 			self->super_type = glm::mat4_cast(PyGLM_Qua_PTI_Get0(T, arg1));
 			return 0;
@@ -1389,7 +1389,7 @@ mat_mul(PyObject *obj1, PyObject *obj2)
 		return pack_mat(o * PyGLM_Number_FromPyObject<T>(obj2));
 	}
 
-	PyGLM_PTI_Init0(obj2, (get_vec_PTI_info<C, T>()) | (get_mat_PTI_info<2, C, T>()) | (get_mat_PTI_info<3, C, T>()) | (get_mat_PTI_info<4, C, T>()));
+	pti0.init(obj2, (get_vec_PTI_info<C, T>()) | (get_mat_PTI_info<2, C, T>()) | (get_mat_PTI_info<3, C, T>()) | (get_mat_PTI_info<4, C, T>()));
 
 	if (PyGLM_Vec_PTI_Check0(C, T, obj2)) { // obj2 is a row_type
 		glm::vec<C, T> o2 = PyGLM_Vec_PTI_Get0(C, T, obj2);
@@ -2270,7 +2270,7 @@ static int mat2x3_mp_ass_item(mat<2, 3, T> * self, PyObject* key, PyObject * val
 	}
 	if (PyGLM_Number_Check(key)) {
 		
-		PyGLM_PTI_Init0(value, (get_vec_PTI_info<3, T>()))
+		PyGLM_PTI_Init0(value, (get_vec_PTI_info<3, T>()));
 		if (!PyGLM_Vec_PTI_Check0(3, T, value)) {
 			PyGLM_TYPEERROR_O("expected vec3, got ", value);
 			return -1;
@@ -2490,7 +2490,7 @@ static int mat3x4_mp_ass_item(mat<3, 4, T> * self, PyObject* key, PyObject * val
 	}
 	if (PyGLM_Number_Check(key)) {
 		
-		PyGLM_PTI_Init0(value, (get_vec_PTI_info<4, T>()))
+		PyGLM_PTI_Init0(value, (get_vec_PTI_info<4, T>()));
 		if (!PyGLM_Vec_PTI_Check0(4, T, value)) {
 			PyGLM_TYPEERROR_O("expected vec4, got ", value);
 			return -1;

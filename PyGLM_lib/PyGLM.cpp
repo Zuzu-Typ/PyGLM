@@ -171,12 +171,6 @@ static void glm_clear(PyObject*) {
 	Py_XDECREF(ctypes_void_p);
 	Py_XDECREF(PyGLM_VERSION_STRING);
 	Py_XDECREF(PyGLM_LICENSE_STRING);
-#if !(PyGLM_NO_ITER_TYPECHECKING & PyGLM_BUILD)
-	PTI0 = PyGLMTypeInfo();
-	PTI1 = PyGLMTypeInfo();
-	PTI2 = PyGLMTypeInfo();
-	PTI3 = PyGLMTypeInfo();
-#endif
 }
 
 static PyModuleDef glmmodule = {
