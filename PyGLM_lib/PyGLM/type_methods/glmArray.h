@@ -1404,7 +1404,8 @@ glmArray_as_reference(PyObject*, PyObject* arg) {
 		return NULL;
 	}
 	auto* out = reinterpret_cast<glmArray*>(result.get());
-	const Py_buffer& view = *PyMemoryView_GET_BUFFER(backing.get());
+	// Older CPython versions take a mutable descriptor in PyBuffer_ToContiguous.
+	Py_buffer view = *PyMemoryView_GET_BUFFER(backing.get());
 
 	if (PyObject_TypeCheck(arg, &glmArrayType)) {
 		auto* other = reinterpret_cast<glmArray*>(arg);

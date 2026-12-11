@@ -62,6 +62,15 @@ def test_array_reference_keeps_underlying_export_after_memoryview_release():
     source.append(4)
 
 
+def test_array_reference_copies_incompatible_strides():
+    source = array("f", [1, 0, 2, 0, 3])
+    with memoryview(source)[::2] as strided:
+        result = glm.array.as_reference(strided)
+    assert result.to_tuple() == (1, 2, 3)
+    source[2] = 8
+    assert result.to_tuple() == (1, 2, 3)
+
+
 @pytest.mark.parametrize("make_export", [
     memoryview,
     glm.array.as_reference,
