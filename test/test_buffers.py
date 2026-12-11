@@ -317,6 +317,60 @@ def test_mvec_buffer_shares_its_matrix_column_and_keeps_parent_alive(matrix, cod
         assert view.tolist() == [31, 17, 23]
 
 
+@pytest.mark.parametrize("prefix, code", [("", "f"), ("d", "d"), ("i", "i"), ("u", "I")])
+@pytest.mark.parametrize("size", [2, 3, 4])
+@pytest.mark.parametrize("from_vector", [False, True], ids=["default", "referenced-vector"])
+def test_directly_constructed_mvec_exports_writable_storage(prefix, code, size, from_vector):
+    mvec = getattr(glm, f"{prefix}mvec{size}")
+    if from_vector:
+        vector = getattr(glm, f"{prefix}vec{size}")
+        expected = list(range(1, size + 1))
+        backing = vector(*expected)
+        value = mvec(backing)
+    else:
+        expected = [0] * size
+        value = mvec()
+        other = mvec()
+
+    with memoryview(value) as view:
+        assert view.obj is value
+        assert view.format == code
+        assert view.shape == (size,)
+        itemsize = struct.calcsize(f"={code}")
+        assert view.strides == (itemsize,)
+        assert view.nbytes == size * itemsize
+        assert not view.readonly
+        assert view.tolist() == expected
+
+        view[0] = 17
+        assert value[0] == 17
+        if from_vector:
+            assert backing[0] == 17
+            backing[-1] = 23
+            del backing
+        else:
+            assert tuple(other) == (0,) * size
+            value[-1] = 23
+        assert view[-1] == 23
+
+        with memoryview(value) as second_view:
+            assert second_view.tolist() == view.tolist()
+
+        del value
+        view[0] = 31
+        assert view[0] == 31
+        assert view[-1] == 23
+
+
+@pytest.mark.parametrize(
+    "backing", [glm.vec2(1), glm.dvec3(1), [1, 2, 3]],
+    ids=["different-width", "different-dtype", "list"],
+)
+def test_direct_mvec_constructor_requires_a_matching_vector(backing):
+    with pytest.raises(TypeError):
+        glm.mvec3(backing)
+
+
 def test_mvec_contiguous_buffer_points_into_parent_storage(request_buffer):
     matrix = glm.mat2x3(1, 2, 3, 4, 5, 6)
     with request_buffer(matrix, F_CONTIGUOUS) as parent:
