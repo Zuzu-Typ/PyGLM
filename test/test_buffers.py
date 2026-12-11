@@ -1,4 +1,4 @@
-"""Exercise the buffer flags that memoryview and NumPy do not request directly."""
+"""Check buffer layouts, storage ownership, and lifetime for PyGLM values."""
 
 import ctypes
 import struct
@@ -242,3 +242,126 @@ def test_repeated_contiguous_exports_release_temporary_storage(request_buffer):
 
     # Each leaked copy would retain the full array. Allow small ctypes/pytest allocations.
     assert after - before < source.nbytes
+
+
+@pytest.mark.parametrize(
+    "make_value, code, values, component, replacement",
+    [
+        pytest.param(glm.vec3, "f", (1.25, -2, 3.5), 1, 7.5, id="vec3"),
+        pytest.param(glm.dvec3, "d", (1.0000000001, -2, 3.5), 1, 7.5, id="dvec3"),
+        pytest.param(glm.i16vec3, "h", (-32768, 0, 32767), 1, 17, id="i16vec3"),
+        pytest.param(glm.u64vec3, "Q", (0, 2**53 + 1, 2**64 - 1), 1, 7, id="u64vec3"),
+        pytest.param(glm.bvec3, "?", (True, False, True), 1, True, id="bvec3"),
+        pytest.param(glm.quat, "f", (1.25, -2, 3.5, 4), 0, 7.5, id="quat"),
+        pytest.param(glm.dquat, "d", (1.0000000001, -2, 3.5, 4), 0, 7.5, id="dquat"),
+    ],
+)
+def test_regular_vector_and_quaternion_buffers_share_writable_storage(
+    request_buffer, make_value, code, values, component, replacement
+):
+    value = make_value(*values)
+    expected = struct.pack(f"={len(values)}{code}", *values)
+    itemsize = struct.calcsize(f"={code}")
+    with request_buffer(value, C_CONTIGUOUS | FORMAT | WRITABLE) as c_view:
+        assert c_view.ndim == 1
+        assert c_view.shape[:1] == [len(values)]
+        assert c_view.strides[:1] == [itemsize]
+        assert c_view.itemsize == itemsize
+        assert c_view.format == code.encode()
+        assert not c_view.readonly
+        assert c_view.len == len(expected)
+        assert ctypes.string_at(c_view.buf, c_view.len) == expected
+
+        with request_buffer(value, F_CONTIGUOUS | WRITABLE) as f_view:
+            assert f_view.buf == c_view.buf
+            assert not f_view.readonly
+            assert not f_view.format
+
+        with memoryview(value) as view:
+            view[component] = replacement
+            assert value[component] == replacement
+            value[component] = values[component]
+        assert ctypes.string_at(c_view.buf, c_view.len) == expected
+
+    with request_buffer(value, 0) as raw:
+        assert raw.ndim == 1
+        assert not raw.shape
+        assert not raw.strides
+        assert not raw.format
+        assert ctypes.string_at(raw.buf, raw.len) == expected
+
+
+@pytest.mark.parametrize(
+    "matrix, code",
+    [(glm.mat2x3, "f"), (glm.dmat2x3, "d"), (glm.imat2x3, "i"), (glm.umat2x3, "I")],
+)
+def test_mvec_buffer_shares_its_matrix_column_and_keeps_parent_alive(matrix, code):
+    parent = matrix(1, 2, 3, 4, 5, 6)
+    column = parent[1]
+    with memoryview(column) as view:
+        assert view.obj is column
+        assert view.format == code
+        assert view.shape == (3,)
+        assert view.strides == (struct.calcsize(f"={code}"),)
+        assert view.tolist() == [4, 5, 6]
+        assert not view.readonly
+
+        view[1] = 17
+        assert parent[1, 1] == 17
+        with memoryview(parent) as matrix_view:
+            matrix_view[2, 1] = 23
+        assert view.tolist() == [4, 17, 23]
+
+        del parent, column
+        view[0] = 31
+        assert view.tolist() == [31, 17, 23]
+
+
+def test_mvec_contiguous_buffer_points_into_parent_storage(request_buffer):
+    matrix = glm.mat2x3(1, 2, 3, 4, 5, 6)
+    with request_buffer(matrix, F_CONTIGUOUS) as parent:
+        with request_buffer(matrix[1], C_CONTIGUOUS | FORMAT | WRITABLE) as column:
+            assert column.buf == parent.buf + parent.strides[1]
+            assert column.len == 12
+            assert column.format == b"f"
+            assert column.shape[:1] == [3]
+            assert column.strides[:1] == [4]
+            assert not column.readonly
+            assert ctypes.string_at(column.buf, column.len) == struct.pack("=3f", 4, 5, 6)
+        assert ctypes.string_at(parent.buf, parent.len) == struct.pack("=6f", 1, 2, 3, 4, 5, 6)
+
+
+def test_matrix_exports_native_fortran_order_and_keeps_metadata_after_release(request_buffer):
+    matrix = glm.mat2x3(1, 2, 3, 4, 5, 6)
+    with request_buffer(matrix, F_CONTIGUOUS | FORMAT | WRITABLE) as fortran:
+        assert fortran.ndim == 2
+        assert fortran.shape[:2] == [3, 2]
+        assert fortran.strides[:2] == [4, 12]
+        assert fortran.itemsize == 4
+        assert fortran.format == b"f"
+        assert not fortran.readonly
+        assert fortran.len == 24
+        assert ctypes.string_at(fortran.buf, fortran.len) == struct.pack("=6f", 1, 2, 3, 4, 5, 6)
+
+        with request_buffer(matrix, ANY_CONTIGUOUS | WRITABLE) as any_order:
+            assert any_order.buf == fortran.buf
+
+        with memoryview(matrix) as view:
+            assert view.f_contiguous
+            assert view.tolist() == [[1, 4], [2, 5], [3, 6]]
+            view[2, 1] = 9
+        assert matrix[1, 2] == 9
+        assert fortran.strides[:2] == [4, 12]
+
+    with request_buffer(matrix, WRITABLE) as raw:
+        assert raw.ndim == 1
+        assert not raw.shape
+        assert not raw.strides
+        assert ctypes.string_at(raw.buf, raw.len) == struct.pack("=6f", 1, 2, 3, 4, 5, 9)
+
+
+@pytest.mark.parametrize("flags", [C_CONTIGUOUS, ND], ids=["explicit-c-order", "implicit-c-order"])
+def test_matrix_rejects_c_order_requests(request_buffer, flags):
+    with pytest.raises(BufferError):
+        with request_buffer(glm.mat2x3(1), flags):
+            pytest.fail("A regular matrix only exports its native column-major layout")
