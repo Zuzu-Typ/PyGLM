@@ -1,6 +1,7 @@
 """Python construction, mutation, and serialization of PyGLM values."""
 
 from array import array
+import math
 import pickle
 from io import BytesIO
 from itertools import product
@@ -216,3 +217,142 @@ def test_pickle_round_trip_preserves_type_values_and_independent_storage(protoco
     restored[0] = change_item
     assert restored.to_tuple() != expected
     assert original.to_tuple() == expected
+
+
+@pytest.mark.parametrize("sequence", [list, tuple])
+@pytest.mark.parametrize("vector", [glm.vec4, glm.dvec4, glm.ivec4])
+def test_vector_constructors_combine_scalars_and_sequences(sequence, vector):
+    middle = sequence((2, 3))
+    assert tuple(vector(1, middle, 4)) == (1, 2, 3, 4)
+    assert tuple(vector(sequence((1, 2)), sequence((3, 4)))) == (1, 2, 3, 4)
+
+
+@pytest.mark.parametrize("sequence", [list, tuple])
+def test_matrix_constructor_accepts_numeric_columns_and_preserves_double_precision(sequence):
+    first = sequence((2**24 + 1, -2, 3))
+    second = sequence((4, 5, -6))
+    expected = ((2**24 + 1, -2, 3), (4, 5, -6))
+
+    assert glm.dmat2x3(sequence((first, second))).to_tuple() == expected
+    assert glm.dmat2x3(first, second).to_tuple() == expected
+    assert glm.dmat2x3(2, -3).to_tuple() == ((2, 0, 0), (0, -3, 0))
+
+    with pytest.raises(TypeError):
+        glm.dmat2x3(sequence((first, sequence((4, 5)))))
+
+
+@pytest.mark.parametrize("sequence", [list, tuple])
+@pytest.mark.parametrize("quat, vector", [(glm.quat, glm.vec3), (glm.dquat, glm.dvec3)])
+def test_quaternion_constructor_distinguishes_components_and_euler_angles(sequence, quat, vector):
+    assert quat(sequence((1, -2, 3, -4))).to_tuple() == (1, -2, 3, -4)
+    assert quat(1, sequence((-2, 3, -4))).to_tuple() == (1, -2, 3, -4)
+
+    rotation = quat(sequence((0, 0, math.pi / 2)))
+    assert tuple(rotation * vector(1, 0, 0)) == pytest.approx((0, 1, 0), abs=2e-6)
+
+
+@pytest.mark.parametrize("sequence", [list, tuple])
+def test_numeric_operators_and_functions_accept_sequences_in_both_operand_orders(sequence):
+    v = glm.vec3(2, 4, 1)
+    raw = sequence((8, 3, 5))
+    assert tuple(v - raw) == (-6, 1, -4)
+    assert tuple(raw - v) == (6, -1, 4)
+
+    m = glm.mat2x3(1, 2, 3, 4, 5, 6)
+    result = m * sequence((2, -1))
+    assert type(result) is glm.vec3
+    assert tuple(result) == (-2, -1, 0)
+
+    columns = sequence((sequence((1, 2, 3)), sequence((4, 5, 6))))
+    transposed = glm.transpose(columns)
+    assert type(transposed) is glm.mat3x2
+    assert transposed.to_tuple() == ((1, 4), (2, 5), (3, 6))
+
+
+@pytest.mark.parametrize(
+    "function, rhs, expected",
+    [
+        (glm.add, 2, (10, 7)),
+        (glm.sub, 2, (6, 3)),
+        (glm.mul, 2, (16, 10)),
+        (glm.floordiv, 2, (4, 2)),
+        (glm.lshift, 2, (32, 20)),
+        (glm.rshift, 2, (2, 1)),
+        (glm.and_, 3, (0, 1)),
+        (glm.or_, 3, (11, 7)),
+        (glm.xor, 3, (11, 6)),
+    ],
+    ids=lambda value: value.__name__ if callable(value) else None,
+)
+@pytest.mark.filterwarnings("ignore:glm.*is deprecated:DeprecationWarning")
+def test_custom_binary_operators_dispatch_to_vector_methods(function, rhs, expected):
+    result = function(glm.ivec2(8, 5), rhs)
+    assert type(result) is glm.ivec2
+    assert tuple(result) == expected
+
+
+@pytest.mark.filterwarnings("ignore:glm.*is deprecated:DeprecationWarning")
+def test_custom_division_dispatches_to_reflected_vector_method():
+    result = glm.div(12.0, glm.vec3(2, 3, 4))
+    assert type(result) is glm.vec3
+    assert tuple(result) == (6, 4, 3)
+    with pytest.raises(ZeroDivisionError):
+        glm.div(12, 0)
+
+
+@pytest.mark.parametrize(
+    "function, expected",
+    [(glm.pos, (8, 5)), (glm.neg, (-8, -5)), (glm.inv, (-9, -6))],
+    ids=lambda value: value.__name__ if callable(value) else None,
+)
+@pytest.mark.filterwarnings("ignore:glm.*is deprecated:DeprecationWarning")
+def test_custom_unary_operators_dispatch_to_vector_methods(function, expected):
+    result = function(glm.ivec2(8, 5))
+    assert type(result) is glm.ivec2
+    assert tuple(result) == expected
+
+
+@pytest.mark.parametrize("a, b, expected", [([1], [1, 2], -1), ([1, 2], [1, 2], 0), ([2], [1, 2], 1)])
+def test_custom_cmp_supports_python_ordering(a, b, expected):
+    assert glm.cmp(a, b) == expected
+
+
+def test_if_else_uses_truthiness_and_returns_the_selected_object():
+    first, second = object(), object()
+    assert glm.if_else([0], first, second) is first
+    assert glm.if_else([], first, second) is second
+
+
+def test_if_else_propagates_truthiness_exceptions():
+    class TruthError(Exception):
+        pass
+
+    class Condition:
+        def __bool__(self):
+            raise TruthError("cannot determine truthiness")
+
+    with pytest.raises(TruthError, match="cannot determine truthiness"):
+        glm.if_else(Condition(), object(), object())
+
+
+@pytest.mark.parametrize("quat, vector", [(glm.quat, glm.vec4), (glm.dquat, glm.dvec4)])
+def test_quaternion_vector_helpers_preserve_precision_and_component_order(quat, vector):
+    value = 1.0000000001 if quat is glm.dquat else 1.25
+    q = quat(-4, value, -2, 3)
+    converted = glm.quat_to_vec4(q)
+    assert type(converted) is vector
+    assert tuple(converted) == (value, -2, 3, -4)
+
+    restored = glm.vec4_to_quat(vector(2, -3, 4, 5))
+    assert type(restored) is quat
+    assert restored.to_tuple() == (5, 2, -3, 4)
+
+
+@pytest.mark.parametrize(
+    "function, invalid",
+    [(glm.quat_to_vec4, glm.vec4()), (glm.vec4_to_quat, glm.vec3()), (glm.vec4_to_quat, glm.ivec4())],
+    ids=["vector-to-vector", "too-few-components", "integer-vector"],
+)
+def test_quaternion_vector_helpers_reject_unsupported_types(function, invalid):
+    with pytest.raises(TypeError):
+        function(invalid)

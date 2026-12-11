@@ -186,7 +186,7 @@ glmArray_reinterpret_cast(glmArray* self, PyObject* arg) {
 
 			out->itemCount = out->nBytes / out->itemSize;
 
-			out->readonly = 0;
+			out->readonly = self->readonly;
 
 			out->reference = PyGLM_INCREF(((PyObject*)self));
 
@@ -269,7 +269,7 @@ glmArray_reinterpret_cast(glmArray* self, PyObject* arg) {
 
 			out->itemCount = out->nBytes / out->itemSize;
 
-			out->readonly = 0;
+			out->readonly = self->readonly;
 
 			out->setShape(0);
 

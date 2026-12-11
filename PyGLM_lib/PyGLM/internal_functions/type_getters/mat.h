@@ -69,7 +69,7 @@ static PyTypeObject* PyGLM_MAT_TYPE_T_ONLY(int C, int R) {
 }
 
 static PyTypeObject* PyGLM_PYOBJECT_MAT_GET_COLUMN_TYPE(PyGLMTypeObject* mat) {
-	switch (mat->C) {
+	switch (mat->R) {
 	case 2:
 		switch (mat->format) {
 		case PyGLM_FS_FLOAT:
