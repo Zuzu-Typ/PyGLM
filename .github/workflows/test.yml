@@ -11,6 +11,7 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: Windows AMD64 CPython 3.9
@@ -104,6 +105,30 @@ jobs:
             platform: linux
             archs: aarch64
             build: cp315-musllinux*
+          - name: manylinux_2_39 riscv64
+            os: ubuntu-latest
+            platform: linux
+            archs: riscv64
+            build: cp315-manylinux*
+            manylinux-image: manylinux_2_39
+            qemu-platform: riscv64
+          - name: manylinux_2_31 armv7l
+            os: ubuntu-latest
+            platform: linux
+            archs: armv7l
+            build: cp315-manylinux*
+            manylinux-image: manylinux_2_31
+            qemu-platform: arm
+          - name: Android ARM64
+            os: macos-15
+            platform: android
+            archs: arm64_v8a
+            build: cp315-android_*
+          - name: Android x86_64
+            os: ubuntu-latest
+            platform: android
+            archs: x86_64
+            build: cp315-android_*
           - name: Pyodide wasm32
             os: ubuntu-latest
             platform: pyodide
@@ -112,7 +137,7 @@ jobs:
     env:
       CIBW_ARCHS: ${{ matrix.archs }}
       CIBW_BUILD: ${{ matrix.build || 'cp315-*' }}
-      CIBW_TEST_REQUIRES: ${{ matrix.manylinux-image == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
+      CIBW_TEST_REQUIRES: ${{ (matrix.manylinux-image == 'manylinux2014' || matrix.qemu-platform != '') && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -126,14 +151,31 @@ jobs:
       - name: Install cibuildwheel
         run: python -m pip install cibuildwheel==4.3.5
 
-      - name: Build and test native wheels
-        if: matrix.platform != 'pyodide'
+      - name: Set up QEMU
+        if: matrix.qemu-platform != ''
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: ${{ matrix.qemu-platform }}
+
+      - name: Build and test desktop wheels
+        if: matrix.platform != 'pyodide' && matrix.platform != 'android'
         run: python -m cibuildwheel --platform ${{ matrix.platform }} --output-dir wheelhouse
         env:
           CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
           CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.manylinux-image || 'manylinux_2_34' }}
+          CIBW_MANYLINUX_RISCV64_IMAGE: manylinux_2_39
+          CIBW_MANYLINUX_ARMV7L_IMAGE: manylinux_2_31
           CIBW_MUSLLINUX_X86_64_IMAGE: musllinux_1_2
           CIBW_MUSLLINUX_AARCH64_IMAGE: musllinux_1_2
+
+      - name: Build and test Android wheel
+        if: matrix.platform == 'android'
+        run: python -m cibuildwheel --platform android --output-dir wheelhouse
+        env:
+          CIBW_BUILD_FRONTEND: build
+          CIBW_TEST_REQUIRES: pytest
+          CIBW_TEST_COMMAND: python -m pytest test/PyGLM_test.py -v
+          CIBW_TEST_SOURCES: test/PyGLM_test.py
 
       - name: Build and test Pyodide wheel
         if: matrix.platform == 'pyodide'
