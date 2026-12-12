@@ -619,7 +619,7 @@ def test_ctypes_scalar_conversion_while_another_thread_updates_it():
 
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
-def test_parallel_import_and_math_with_independent_operands():
+def test_parallel_imports_share_native_types_and_ctypes_state():
     run_in_fresh_interpreter(
         """
         from array import array
@@ -634,7 +634,7 @@ def test_parallel_import_and_math_with_independent_operands():
 
         def use_module(seed):
             ready.wait(timeout=5)
-            glm = import_module("pyglm.glm")
+            glm = import_module("pyglm.glm" if seed % 2 else "glm")
             assert not sys._is_gil_enabled()
             assert glm.uint64 is ctypes.c_uint64
             value = glm.dvec2(seed, seed + 1)
@@ -651,11 +651,11 @@ def test_parallel_import_and_math_with_independent_operands():
                     pointer = glm.value_ptr(value)
                     assert type(pointer) is ctypes.POINTER(ctypes.c_double)
                     assert (pointer[0], pointer[1]) == (seed, seed + 1)
-            return glm
+            return (glm.array, glm.dvec2, glm.value_ptr)
 
         with ThreadPoolExecutor(max_workers=4) as pool:
-            modules = list(pool.map(use_module, range(1, 5)))
-        assert all(module is modules[0] for module in modules)
+            factories = list(pool.map(use_module, range(1, 5)))
+        assert all(factory == factories[0] for factory in factories)
         """,
         "-X", "gil=0",
     )
@@ -1128,6 +1128,358 @@ def test_array_callbacks_allow_concurrent_storage_replacement():
                     assert operation.result().to_tuple() == (3,)
                     assert calls == [(3,)]
                 assert source.to_tuple() == (20,)
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+@pytest.mark.parametrize("kind", ["vector", "matrix"])
+def test_conversion_keeps_removed_list_items_alive(kind):
+    run_in_fresh_interpreter(
+        f"""
+        from concurrent.futures import ThreadPoolExecutor
+        import gc
+        import sys
+        from threading import Event
+        import weakref
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        converting = Event()
+        replaced = Event()
+
+        class Number:
+            def __init__(self, value, pause=False):
+                self.value = float(value)
+                self.pause = pause
+
+            def __float__(self):
+                if self.pause:
+                    converting.set()
+                    assert replaced.wait(timeout=10)
+                    assert all(ref() is not None for ref in retained)
+                return self.value
+
+        if {kind!r} == "vector":
+            operand = [Number(2, pause=True), Number(3), Number(5)]
+            retained = [weakref.ref(item) for item in operand[1:]]
+            convert = lambda: glm.dot(operand, (1, 1, 1))
+            expected = 10
+        else:
+            operand = [[Number(2, pause=True), Number(3)], [Number(5), Number(7)]]
+            retained = [weakref.ref(operand[0][1]), weakref.ref(operand[1][0]), weakref.ref(operand[1][1])]
+            convert = lambda: glm.transpose(operand).to_tuple()
+            expected = ((2, 5), (3, 7))
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(convert)
+            try:
+                assert converting.wait(timeout=10)
+                if {kind!r} == "matrix":
+                    for column in operand:
+                        column.clear()
+                operand.clear()
+                gc.collect()
+            finally:
+                replaced.set()
+            assert result.result() == expected
+
+        gc.collect()
+        assert all(ref() is None for ref in retained)
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_blocking_component_conversion_allows_writes_through_aliases():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        value = glm.dvec2(1, 2)
+        alias = glm.array.as_reference(value)
+        other = glm.array(glm.float64, 10, 20)
+        converting = Event()
+        updated = Event()
+
+        class Number:
+            def __float__(self):
+                converting.set()
+                assert updated.wait(timeout=10)
+                assert (other + alias).to_tuple() == (13, 24)
+                return float(alias[0] * 2)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            setter = pool.submit(type(value).x.__set__, value, Number())
+            try:
+                assert converting.wait(timeout=10)
+                alias[:] = glm.array(glm.float64, 3, 4)
+                assert value.to_tuple() == (3, 4)
+            finally:
+                updated.set()
+            setter.result()
+
+        assert value.to_tuple() == (6, 4)
+        assert alias.to_tuple() == (6, 4)
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+@pytest.mark.parametrize("operation", ["multiply", "divide"])
+def test_array_arithmetic_keeps_its_snapshot_across_a_blocking_callback(operation):
+    run_in_fresh_interpreter(
+        f"""
+        from concurrent.futures import ThreadPoolExecutor
+        import math
+        import sys
+        from threading import Event
+        import warnings
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        source = glm.array(glm.float64, 6, 12)
+        denominator = glm.array(glm.float64, 0, 3)
+        callback_entered = Event()
+        replaced = Event()
+
+        def wait_for_replacement():
+            callback_entered.set()
+            assert replaced.wait(timeout=10)
+            assert (source + source).to_tuple() == (2, 4, 6)
+
+        class Factor:
+            def __float__(self):
+                wait_for_replacement()
+                return 2.0
+
+        def divide():
+            with warnings.catch_warnings():
+                warnings.simplefilter("always", UserWarning)
+                warnings.showwarning = lambda *_: wait_for_replacement()
+                return source / denominator
+
+        calculate = (lambda: source * Factor()) if {operation!r} == "multiply" else divide
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(calculate)
+            try:
+                assert callback_entered.wait(timeout=10)
+                source.__init__(glm.int32, 1, 2, 3)
+                denominator.__init__(glm.int32, 4, 5, 6)
+            finally:
+                replaced.set()
+            output = result.result()
+
+        assert output.element_type is glm.float64
+        assert output.to_tuple() == ((12, 24) if {operation!r} == "multiply" else (math.inf, 4))
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+@pytest.mark.parametrize("kind", ["array", "column"])
+def test_independent_exports_keep_storage_pinned_until_both_views_release(kind):
+    run_in_fresh_interpreter(
+        f"""
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        if {kind!r} == "array":
+            source = glm.array(glm.int32, 1, 2, 3, 4)
+            replace = lambda: source.__init__(glm.int32, 5, 6, 7, 8)
+        else:
+            source = glm.dmat4(glm.dvec4(1, 2, 3, 4), glm.dvec4(0), glm.dvec4(0), glm.dvec4(0))[0]
+            replace = lambda: source.__init__(glm.dvec4(5, 6, 7, 8))
+        ready = Barrier(3)
+        release_first, release_second = Event(), Event()
+
+        def keep_view_until(release):
+            with memoryview(source) as original:
+                derived = original[::2]
+            with derived:
+                ready.wait(timeout=10)
+                assert release.wait(timeout=10)
+                assert derived.tolist() == [1, 3]
+
+        def check_pinned():
+            try:
+                replace()
+            except BufferError:
+                return
+            raise AssertionError("storage was replaced while a view was live")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(keep_view_until, release_first)
+            second = pool.submit(keep_view_until, release_second)
+            try:
+                ready.wait(timeout=10)
+                check_pinned()
+                release_first.set()
+                first.result()
+                check_pinned()
+            finally:
+                release_first.set()
+                release_second.set()
+            second.result()
+
+        replace()
+        assert source.to_tuple() == (5, 6, 7, 8)
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_array_buffer_layout_matches_its_storage_during_replacement():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        states = ((glm.int32, 1, 2), (glm.float64, 3, 4, 5))
+        source = glm.array(*states[0])
+        layouts = {("i", (2,), 8, (1, 2)), ("d", (3,), 24, (3, 4, 5))}
+        start = Barrier(3)
+        stop = Event()
+
+        def replace():
+            start.wait(timeout=10)
+            while not stop.is_set():
+                for state in states:
+                    try:
+                        source.__init__(*state)
+                    except BufferError:
+                        pass
+
+        def export():
+            start.wait(timeout=10)
+            for _ in range(1200):
+                with memoryview(source) as view:
+                    assert (view.format, view.shape, view.nbytes, tuple(view.tolist())) in layouts
+                    assert source.nbytes == view.nbytes
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            writer = pool.submit(replace)
+            readers = [pool.submit(export) for _ in range(2)]
+            try:
+                for reader in readers:
+                    reader.result()
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_exhausted_iterator_can_be_reentered_as_its_source_is_collected():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import gc
+        import sys
+        from threading import Barrier, Event
+        import weakref
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+
+        class Array(glm.array):
+            pass
+
+        source = Array(glm.int32, *range(128))
+        iterator = iter(source)
+        reentered = []
+        reference = weakref.ref(source, lambda _: reentered.append(next(iterator, None)))
+        started = Barrier(5)
+        shrunk = Event()
+
+        def consume():
+            first = next(iterator)
+            started.wait(timeout=10)
+            assert shrunk.wait(timeout=10)
+            return [first, *iterator]
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            readers = [pool.submit(consume) for _ in range(4)]
+            try:
+                started.wait(timeout=10)
+                source.__init__(glm.int32, *range(8))
+                del source
+            finally:
+                shrunk.set()
+            assert sorted(value for reader in readers for value in reader.result()) == list(range(8))
+
+        gc.collect()
+        assert reference() is None
+        assert reentered == [None]
+        assert next(iterator, None) is None
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_concurrent_warning_suppression_preserves_each_update():
+    run_in_fresh_interpreter(
+        """
+        from array import array
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier
+        import warnings
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+
+        def emitted():
+            with warnings.catch_warnings(record=True) as captured:
+                warnings.simplefilter("always")
+                glm.vec2(1) / 0.0
+                with memoryview(array("f", [1, 0, 2]))[::2] as strided:
+                    glm.array.as_reference(strided)
+                glm.pos(1)
+                glm.ivec1(2**100)
+                glm.bitfieldReverse(1)
+            return [str(warning.message) for warning in captured]
+
+        initial = emitted()
+        assert len(initial) == 5
+        for warning_id, message in zip(range(2, 7), initial):
+            assert f"glm.silence({warning_id})" in message
+
+        start = Barrier(4)
+
+        def mute(warning_id):
+            start.wait(timeout=10)
+            glm.silence(warning_id)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(mute, (2, 3, 4, 6)))
+
+        assert emitted() == [initial[3]]
         """,
         "-X", "gil=0",
     )
