@@ -11,11 +11,11 @@
 template<int L, typename T>
 static bool unpack_vec(PyObject* value, glm::vec<L, T>& out) {
 	if (PyObject_TypeCheck(value, (UNBRACKET(PyGLM_VEC_TYPE<L, T>())))) {
-		out = ((vec<L, T>*)value)->super_type;
+		out = PyGLM_snapshot((vec<L, T>*)value);
 		return true;
 	}
 	if (Py_TYPE(value) == PyGLM_MVEC_TYPE<L, T>()) {
-		out = *((mvec<L, T>*)value)->super_type;
+		out = PyGLM_snapshot((mvec<L, T>*)value);
 		return true;
 	}
 #if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)
@@ -38,7 +38,7 @@ static glm::vec<L, T> unpack_vec(PyObject* value) {
 template<int C, int R, typename T>
 static bool unpack_mat(PyObject* value, glm::mat<C, R, T>& out) {
 	if (PyObject_TypeCheck(value, (UNBRACKET(PyGLM_MAT_TYPE<C, R, T>())))) {
-		out = ((mat<C, R, T>*)value)->super_type;
+		out = PyGLM_snapshot((mat<C, R, T>*)value);
 		return true;
 	}
 #if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)

@@ -13,8 +13,13 @@
 static PyObject*
 generic_to_bytes(PyObject* self, PyObject*) {
 	PyGLMTypeObject* pto = (PyGLMTypeObject*)self->ob_type;
-	const PyGLMObjectLock guard(self);
-	return PyBytes_FromStringAndSize(pto->getDataOf(self), pto->itemSize);
+	PyGLMOwnedRef bytes(PyBytes_FromStringAndSize(NULL, pto->itemSize));
+	if (!bytes) return NULL;
+	if (!pto->copyDataOf(self, PyBytes_AS_STRING(bytes.get()))) {
+		PyErr_SetString(PyExc_ValueError, "Vector view is not initialized.");
+		return NULL;
+	}
+	return bytes.release();
 }
 
 static PyObject*

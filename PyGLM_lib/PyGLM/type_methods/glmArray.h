@@ -26,21 +26,95 @@ public:
 	glmArrayPin& operator=(const glmArrayPin&) = delete;
 };
 
+// The caller holds the layout and data locks. The destination is private.
+static bool glmArray_copy_storage(glmArray* dest, const glmArray* source) {
+	dest->format = source->format;
+	memcpy(dest->shape, source->shape, sizeof(dest->shape));
+	dest->glmType = source->glmType;
+	dest->nBytes = source->nBytes;
+	dest->itemCount = source->itemCount;
+	dest->dtSize = source->dtSize;
+	dest->itemSize = source->itemSize;
+	dest->subtype = source->subtype;
+	dest->readonly = source->readonly;
+	dest->data = PyMem_Malloc(source->nBytes);
+	if (dest->data == NULL) {
+		PyErr_NoMemory();
+		return false;
+	}
+	if (source->nBytes != 0) memcpy(dest->data, source->data, source->nBytes);
+	return true;
+}
+
+static PyObject* glmArray_snapshot_array(glmArray* source) {
+	PyGLMOwnedRef snapshot(glmArrayType.tp_alloc(&glmArrayType, 0));
+	if (!snapshot) return NULL;
+	const PyGLMLock layout(source->lock);
+	const PyGLMLock values(source->values_lock());
+	if (!glmArray_copy_storage(reinterpret_cast<glmArray*>(snapshot.get()), source)) return NULL;
+	return snapshot.release();
+}
+
+static PyObject* glmArray_snapshot_operand(PyObject* source) {
+	PyTypeObject* type = Py_TYPE(source);
+	if (!PyGLM_Is_PyGLM_Type(type)) return PyGLM_INCREF(source);
+
+	auto* native = reinterpret_cast<PyGLMTypeObject*>(type);
+	PyTypeObject* storage_type = native->subtype;
+	PyGLMOwnedRef storage(storage_type->tp_alloc(storage_type, 0));
+	if (!storage) return NULL;
+	auto* bytes = reinterpret_cast<PyGLMTypeObject*>(storage_type)->getDataOf(storage.get());
+	if (!native->copyDataOf(source, bytes)) {
+		PyErr_SetString(PyExc_ValueError, "Vector view is not initialized.");
+		return NULL;
+	}
+	if (native->glmType != PyGLM_TYPE_MVEC) return storage.release();
+
+	auto* view = reinterpret_cast<mvec_helper*>(type->tp_alloc(type, 0));
+	if (view != NULL) {
+		view->super_type = bytes;
+		view->master = storage.release();
+	}
+	return reinterpret_cast<PyObject*>(view);
+}
+
 template<typename Operator, Operator operation, bool float_division_warning, typename... ExtraArgs>
 static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, ExtraArgs... extra) {
-#ifdef Py_GIL_DISABLED
-	// Mixed operands can call Python numeric conversion. Floating-point
-	// division and remainder can also call Python through the warning hook.
-	if (PyObject_TypeCheck(left, &glmArrayType) && PyObject_TypeCheck(right, &glmArrayType)) {
-		auto* lhs = reinterpret_cast<glmArray*>(left);
-		auto* rhs = reinterpret_cast<glmArray*>(right);
-		const PyGLMLockPair layout(lhs->lock, rhs->lock);
-		if (!float_division_warning || (lhs->format != 'f' && lhs->format != 'd')) {
-			const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
-			return operation(left, right, extra...);
+	auto* lhs = PyObject_TypeCheck(left, &glmArrayType) ? reinterpret_cast<glmArray*>(left) : NULL;
+	auto* rhs = PyObject_TypeCheck(right, &glmArrayType) ? reinterpret_cast<glmArray*>(right) : NULL;
+	if (lhs != NULL && rhs != NULL) {
+		{
+			const PyGLMLockPair layout(lhs->lock, rhs->lock);
+			if (!float_division_warning || (lhs->format != 'f' && lhs->format != 'd')) {
+				const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
+				return operation(left, right, extra...);
+			}
 		}
+
+		// Division and remainder may issue a Python warning. Take both
+		// snapshots under the same locks, including when their bytes alias.
+		PyGLMOwnedRef lhs_copy(glmArrayType.tp_alloc(&glmArrayType, 0));
+		if (!lhs_copy) return NULL;
+		PyGLMOwnedRef rhs_copy(glmArrayType.tp_alloc(&glmArrayType, 0));
+		if (!rhs_copy) return NULL;
+		{
+			const PyGLMLockPair layout(lhs->lock, rhs->lock);
+			const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
+			if (!glmArray_copy_storage(reinterpret_cast<glmArray*>(lhs_copy.get()), lhs) ||
+				!glmArray_copy_storage(reinterpret_cast<glmArray*>(rhs_copy.get()), rhs)) return NULL;
+		}
+		return operation(lhs_copy.get(), rhs_copy.get(), extra...);
 	}
-#endif
+
+	// Mixed operands can call Python numeric conversion. Native GLM operands
+	// also need a snapshot because the calculations read their storage directly.
+	if (lhs != NULL || rhs != NULL) {
+		PyGLMOwnedRef lhs_copy(lhs != NULL ? glmArray_snapshot_array(lhs) : glmArray_snapshot_operand(left));
+		if (!lhs_copy) return NULL;
+		PyGLMOwnedRef rhs_copy(rhs != NULL ? glmArray_snapshot_array(rhs) : glmArray_snapshot_operand(right));
+		if (!rhs_copy) return NULL;
+		return operation(lhs_copy.get(), rhs_copy.get(), extra...);
+	}
 	return operation(left, right, extra...);
 }
 
@@ -63,6 +137,9 @@ static int glmArray_replace_storage(glmArray* self, glmArray* replacement) {
 			std::swap(self->data, replacement->data);
 			std::swap(self->backing_view, replacement->backing_view);
 			std::swap(self->shared_data_lock, replacement->shared_data_lock);
+#ifdef Py_GIL_DISABLED
+			std::swap(self->data_lock.borrowed, replacement->data_lock.borrowed);
+#endif
 			return 0;
 		}
 	}
@@ -456,21 +533,21 @@ case 2:\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<2, 2, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<2, 2, T>*)value));\
 		return 0;\
 	case 3:\
 		if (!PyObject_TypeCheck(value, (PyGLM_MAT_TYPE<2, 3, T>()))) {\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<2, 3, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<2, 3, T>*)value));\
 		return 0;\
 	case 4:\
 		if (!PyObject_TypeCheck(value, (PyGLM_MAT_TYPE<2, 4, T>()))) {\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<2, 4, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<2, 4, T>*)value));\
 		return 0;\
 	default:\
 		PyErr_SetString(PyExc_AssertionError, "Invalid shape occured. This should not have happened.");\
@@ -483,21 +560,21 @@ case 3:\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<3, 2, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<3, 2, T>*)value));\
 		return 0;\
 	case 3:\
 		if (!PyObject_TypeCheck(value, (PyGLM_MAT_TYPE<3, 3, T>()))) {\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<3, 3, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<3, 3, T>*)value));\
 		return 0;\
 	case 4:\
 		if (!PyObject_TypeCheck(value, (PyGLM_MAT_TYPE<3, 4, T>()))) {\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<3, 4, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<3, 4, T>*)value));\
 		return 0;\
 	default:\
 		PyErr_SetString(PyExc_AssertionError, "Invalid shape occured. This should not have happened.");\
@@ -510,21 +587,21 @@ case 4:\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<4, 2, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<4, 2, T>*)value));\
 		return 0;\
 	case 3:\
 		if (!PyObject_TypeCheck(value, (PyGLM_MAT_TYPE<4, 3, T>()))) {\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<4, 3, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<4, 3, T>*)value));\
 		return 0;\
 	case 4:\
 		if (!PyObject_TypeCheck(value, (PyGLM_MAT_TYPE<4, 4, T>()))) {\
 			PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 			return -1;\
 		}\
-		glmArray_store_item(self, index, ((mat<4, 4, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mat<4, 4, T>*)value));\
 		return 0;\
 	default:\
 		PyErr_SetString(PyExc_AssertionError, "Invalid shape occured. This should not have happened.");\
@@ -538,10 +615,10 @@ default:\
 #define GLM_ARRAY_SET_IF_IS_VEC(T) switch (self->shape[0]) {\
 case 1:\
 	if (PyObject_TypeCheck(value, (PyGLM_VEC_TYPE<1, T>()))) {\
-		glmArray_store_item(self, index, ((vec<1, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((vec<1, T>*)value));\
 	}\
 	else if (PyObject_TypeCheck(value, (PyGLM_MVEC_TYPE<1, T>()))) {\
-		glmArray_store_item(self, index, *((mvec<1, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mvec<1, T>*)value));\
 	}\
 	else {\
 		PyGLM_TYPEERROR_O("invalid assignment type ", value);\
@@ -550,10 +627,10 @@ case 1:\
 	return 0;\
 case 2:\
 	if (PyObject_TypeCheck(value, (PyGLM_VEC_TYPE<2, T>()))) {\
-		glmArray_store_item(self, index, ((vec<2, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((vec<2, T>*)value));\
 	}\
 	else if (PyObject_TypeCheck(value, (PyGLM_MVEC_TYPE<2, T>()))) {\
-		glmArray_store_item(self, index, *((mvec<2, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mvec<2, T>*)value));\
 	}\
 	else {\
 		PyGLM_TYPEERROR_O("invalid assignment type ", value);\
@@ -562,10 +639,10 @@ case 2:\
 	return 0;\
 case 3:\
 	if (PyObject_TypeCheck(value, (PyGLM_VEC_TYPE<3, T>()))) {\
-		glmArray_store_item(self, index, ((vec<3, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((vec<3, T>*)value));\
 	}\
 	else if (PyObject_TypeCheck(value, (PyGLM_MVEC_TYPE<3, T>()))) {\
-		glmArray_store_item(self, index, *((mvec<3, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mvec<3, T>*)value));\
 	}\
 	else {\
 		PyGLM_TYPEERROR_O("invalid assignment type ", value);\
@@ -574,10 +651,10 @@ case 3:\
 	return 0;\
 case 4:\
 	if (PyObject_TypeCheck(value, (PyGLM_VEC_TYPE<4, T>()))) {\
-		glmArray_store_item(self, index, ((vec<4, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((vec<4, T>*)value));\
 	}\
 	else if (PyObject_TypeCheck(value, (PyGLM_MVEC_TYPE<4, T>()))) {\
-		glmArray_store_item(self, index, *((mvec<4, T>*)value)->super_type);\
+		glmArray_store_item(self, index, PyGLM_snapshot((mvec<4, T>*)value));\
 	}\
 	else {\
 		PyGLM_TYPEERROR_O("invalid assignment type ", value);\
@@ -1526,6 +1603,18 @@ glmArray_as_reference(PyObject*, PyObject* arg) {
 	if (owner != NULL && PyObject_TypeCheck(owner, &glmArrayType)) {
 		out->shared_data_lock = &reinterpret_cast<glmArray*>(owner)->values_lock();
 	}
+#ifdef Py_GIL_DISABLED
+	else if (owner != NULL && PyGLM_Is_PyGLM_Type(Py_TYPE(owner))) {
+		auto* type = reinterpret_cast<PyGLMTypeObject*>(Py_TYPE(owner));
+		if (type->glmType == PyGLM_TYPE_MVEC) {
+			// The buffer export prevents the view from rebinding its owner.
+			auto* column = reinterpret_cast<mvec_helper*>(owner);
+			const PyGLMLock guard(column->lock);
+			owner = column->master;
+		}
+		if (owner != NULL) out->data_lock.borrowed = &owner->ob_mutex;
+	}
+#endif
 	out->backing_view = backing.release();
 	return result.release();
 }
@@ -2603,7 +2692,20 @@ memcpy(self->data, view.buf, self->nBytes);\
 PyBuffer_Release(&view);\
 return 0
 
-static int 
+static bool glmArray_copy_native_element(glmArray* array, PyGLMTypeObject* element_type,
+	Py_ssize_t index, PyObject* value)
+{
+	PyTypeObject* type = Py_TYPE(value);
+	if (type == array->subtype || (array->glmType == PyGLM_TYPE_VEC && PyGLM_PTI_GET_TYPE(value) == PyGLM_T_MVEC)) {
+		auto* native = reinterpret_cast<PyGLMTypeObject*>(type);
+		if (native->subtype == array->subtype && native->itemSize == element_type->itemSize &&
+			native->copyDataOf(value, static_cast<char*>(array->data) + index * array->itemSize)) return true;
+	}
+	PyErr_SetString(PyExc_TypeError, "arrays have to be initialized with arguments of the same glm type");
+	return false;
+}
+
+static int
 glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 	Py_ssize_t argCount = PyTuple_GET_SIZE(args);
 	if (argCount == 0) {
@@ -2632,29 +2734,8 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 			PyErr_SetString(PyExc_MemoryError, "array creation failed");
 			return -1;
 		}
-		char* dataAsCharPtr = reinterpret_cast<char*>(self->data);
 		for (Py_ssize_t i = 0; i < argCount; i++) {
-			PyObject* currentArg = PyTuple_GET_ITEM(args, i);
-			PyTypeObject* currentType = Py_TYPE(currentArg);
-			const char* elementData = NULL;
-			if (currentType == self->subtype) {
-				const PyGLMObjectLock guard(currentArg);
-				const char* data = reinterpret_cast<PyGLMTypeObject*>(currentType)->getDataOf(currentArg);
-				memcpy(dataAsCharPtr + i * self->itemSize, data, self->itemSize);
-				continue;
-			}
-			else if (self->glmType == PyGLM_TYPE_VEC && PyGLM_PTI_GET_TYPE(currentArg) == PyGLM_T_MVEC) {
-				PyGLMTypeObject* columnType = reinterpret_cast<PyGLMTypeObject*>(currentType);
-				if ((columnType->PTI_info & (pto->PTI_info | PyGLM_T_MVEC)) == columnType->PTI_info) {
-					elementData = columnType->getDataOf(currentArg);
-				}
-			}
-			if (elementData == NULL) {
-				PyGLM_free(self->data);
-				PyErr_SetString(PyExc_TypeError, "arrays have to be initialized with arguments of the same glm type");
-				return -1;
-			}
-			memcpy(dataAsCharPtr + (i * self->itemSize), elementData, self->itemSize);
+			if (!glmArray_copy_native_element(self, pto, i, PyTuple_GET_ITEM(args, i))) return -1;
 		}
 		return 0;
 	}
@@ -2956,12 +3037,20 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 			argCount = PyObject_Length(firstElement);
 			PyGLM_ASSERT_NO((argCount >= 1), "Iterable needs to have at least one element");
 			PyObject* iterator = PyObject_GetIter(firstElement);
+			if (iterator == NULL) return -1;
 			PyObject* firstElement = PyIter_Next(iterator);
+			if (firstElement == NULL) {
+				Py_DECREF(iterator);
+				if (!PyErr_Occurred()) PyErr_SetString(PyExc_TypeError, "cannot create an empty array");
+				return -1;
+			}
 			PyTypeObject* firstElementType = Py_TYPE(firstElement);
 
 			// PyGLM types
 			if (PyGLM_Is_PyGLM_Type(firstElementType)) {
 				PyGLMTypeObject* pto = (PyGLMTypeObject*)firstElementType;
+				PyGLMOwnedRef owned_iterator(iterator);
+				PyGLMOwnedRef element(firstElement);
 
 				self->itemCount = argCount;
 				self->dtSize = pto->dtSize;
@@ -2976,41 +3065,16 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 
 				if (self->data == NULL) {
 					PyErr_SetString(PyExc_MemoryError, "array creation failed");
-					Py_DECREF(iterator);
-					Py_DECREF(firstElement);
 					return -1;
 				}
-				char* dataAsCharPtr = reinterpret_cast<char*>(self->data);
-				if (Py_TYPE(firstElement) == self->subtype) {
-					const PyGLMObjectLock guard(firstElement);
-					memcpy(dataAsCharPtr, pto->getDataOf(firstElement), self->itemSize);
+				Py_ssize_t copied = 0;
+				for (; copied < argCount && element; ++copied) {
+					if (!glmArray_copy_native_element(self, pto, copied, element.get())) return -1;
+					if (copied + 1 < argCount) element.reset(PyIter_Next(iterator));
 				}
-				else if (self->glmType == PyGLM_TYPE_VEC && (((PyGLMTypeObject*)(Py_TYPE(firstElement)))->PTI_info & (pto->PTI_info | PyGLM_T_MVEC)) == ((PyGLMTypeObject*)(Py_TYPE(firstElement)))->PTI_info) {
-					memcpy(dataAsCharPtr, ((PyGLMTypeObject*)(Py_TYPE(firstElement)))->getDataOf(firstElement), self->itemSize);
-				}
-				Py_DECREF(firstElement);
-				for (Py_ssize_t i = 1; i < argCount; i++) {
-					PyObject* currentArg = PyIter_Next(iterator);
-					if (currentArg == NULL) {
-						break;
-					}
-					if (Py_TYPE(currentArg) == self->subtype) {
-						const PyGLMObjectLock guard(currentArg);
-						memcpy(dataAsCharPtr + (i * self->itemSize), pto->getDataOf(currentArg), self->itemSize);
-					}
-					else if (self->glmType == PyGLM_TYPE_VEC && (((PyGLMTypeObject*)(Py_TYPE(currentArg)))->PTI_info & (pto->PTI_info | PyGLM_T_MVEC)) == ((PyGLMTypeObject*)(Py_TYPE(currentArg)))->PTI_info) {
-						memcpy(dataAsCharPtr + (i * self->itemSize), ((PyGLMTypeObject*)(Py_TYPE(currentArg)))->getDataOf(currentArg), self->itemSize);
-					}
-					else {
-						PyGLM_free(self->data);
-						PyErr_SetString(PyExc_TypeError, "arrays have to be initialized with arguments of the same glm type");
-						Py_DECREF(iterator);
-						Py_DECREF(currentArg);
-						return -1;
-					}
-					Py_DECREF(currentArg);
-				}
-				Py_DECREF(iterator);
+				if (PyErr_Occurred()) return -1;
+				self->itemCount = copied;
+				self->nBytes = copied * self->itemSize;
 				return 0;
 			}
 
@@ -5339,7 +5403,7 @@ static PyObject* glmArray_mulO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 	if (arr->glmType == PyGLM_TYPE_CTYPES) {
 		outArray->glmType = pto->glmType & PyGLM_TYPE_MVEC_FILTER;
 		outArray->itemSize = pto->itemSize;
-		outArray->nBytes = outArray->itemSize * outArray->dtSize;
+		outArray->nBytes = outArray->itemSize * outArray->itemCount;
 		outArray->subtype = pto->subtype;
 		outArray->shape[0] = pto->C;
 		outArray->shape[1] = pto->R;

@@ -254,6 +254,27 @@ struct mvec {
 	PyGLMMutex lock;
 };
 
+class PyGLMViewLock {
+	const PyGLMLock binding;
+	const PyGLMObjectLock owner;
+
+public:
+	template<typename View>
+	explicit PyGLMViewLock(View* view) : binding(view->lock), owner(view->master) {}
+};
+
+template<int L, typename T>
+static glm::vec<L, T> PyGLM_snapshot(mvec<L, T>* view) {
+	const PyGLMViewLock guard(view);
+	return *view->super_type;
+}
+
+template<int L, typename T>
+static void PyGLM_store_value(mvec<L, T>* view, const glm::vec<L, T>& value) {
+	const PyGLMViewLock guard(view);
+	*view->super_type = value;
+}
+
 template<int L, typename T>
 struct mvecIter {
 	PyObject_VAR_HEAD
@@ -354,6 +375,7 @@ struct PyGLMTypeObject {
 	int PTI_info;
 
 	PyTypeObject* subtype;
+	PyGetSetDef component_descriptors[5] = {};
 	PyGLMTypeObject(PyTypeObject typeObject, uint8 glmType, uint8 C, uint8 R, Py_ssize_t dtSize, Py_ssize_t itemSize, char format) :
 		PyGLMTypeObject(typeObject, glmType, C, R, dtSize, itemSize, format, (PyTypeObject*)this) {}
 
@@ -361,6 +383,7 @@ struct PyGLMTypeObject {
 		: typeObject(typeObject), glmType(glmType), C(C), R(R), dtSize(dtSize), itemSize(itemSize), format(format), subtype(subtype) {
 
 		if (glmType == PyGLM_TYPE_VEC) {
+			PyGLM_install_vector_descriptors(this->typeObject, component_descriptors);
 			int shape = (C == 1) ? PyGLM_SHAPE_1 : (C == 2) ? PyGLM_SHAPE_2 : (C == 3) ? PyGLM_SHAPE_3 : PyGLM_SHAPE_4;
 
 			int type_info = (format == PyGLM_FS_FLOAT) ? PyGLM_DT_FLOAT :
@@ -415,6 +438,20 @@ struct PyGLMTypeObject {
 		}
 
 		return (out + sizeof(PyObject));
+	}
+
+	bool copyDataOf(PyObject* source, void* dest) {
+		if (glmType == PyGLM_TYPE_MVEC) {
+			auto* view = reinterpret_cast<mvec_helper*>(source);
+			const PyGLMViewLock guard(view);
+			if (view->super_type == NULL) return false;
+			memcpy(dest, view->super_type, itemSize);
+		}
+		else {
+			const PyGLMObjectLock guard(source);
+			memcpy(dest, getDataOf(source), itemSize);
+		}
+		return true;
 	}
 
 	//inline PyTypeObject* typeObjectPointer() {

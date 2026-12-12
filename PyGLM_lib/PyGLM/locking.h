@@ -2,6 +2,7 @@
 
 #include <Python.h>
 #include <structmember.h>
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <utility>
@@ -10,16 +11,19 @@
 struct PyGLMMutex {
 #ifdef Py_GIL_DISABLED
 	PyMutex mutex;
+	PyMutex* borrowed;
+
+	PyMutex* address() { return borrowed != NULL ? borrowed : &mutex; }
 #endif
 };
 
 class PyGLMLock {
 #ifdef Py_GIL_DISABLED
-	PyGLMMutex& lock;
+	PyMutex* mutex;
 
 public:
-	explicit PyGLMLock(PyGLMMutex& lock) : lock(lock) { PyMutex_Lock(&lock.mutex); }
-	~PyGLMLock() { PyMutex_Unlock(&lock.mutex); }
+	explicit PyGLMLock(PyGLMMutex& lock) : mutex(lock.address()) { PyMutex_Lock(mutex); }
+	~PyGLMLock() { PyMutex_Unlock(mutex); }
 #else
 public:
 	explicit PyGLMLock(PyGLMMutex&) {}
@@ -35,7 +39,7 @@ class PyGLMLockPair {
 	PyMutex* second;
 
 public:
-	PyGLMLockPair(PyGLMMutex& left, PyGLMMutex& right) : first(&left.mutex), second(&right.mutex) {
+	PyGLMLockPair(PyGLMMutex& left, PyGLMMutex& right) : first(left.address()), second(right.address()) {
 		if (std::less<PyMutex*>()(second, first)) std::swap(first, second);
 		PyMutex_Lock(first);
 		if (second != first) PyMutex_Lock(second);
@@ -57,14 +61,46 @@ class PyGLMObjectLock {
 	PyCriticalSection section;
 
 public:
-	explicit PyGLMObjectLock(PyObject* object) { PyCriticalSection_Begin(&section, object); }
-	~PyGLMObjectLock() { PyCriticalSection_End(&section); }
+	explicit PyGLMObjectLock(PyObject* object) : object(object) {
+		if (object != NULL) PyCriticalSection_Begin(&section, object);
+	}
+	~PyGLMObjectLock() { if (object != NULL) PyCriticalSection_End(&section); }
+
+private:
+	PyObject* object;
 #else
 public:
 	explicit PyGLMObjectLock(PyObject*) {}
 #endif
 	PyGLMObjectLock(const PyGLMObjectLock&) = delete;
 	PyGLMObjectLock& operator=(const PyGLMObjectLock&) = delete;
+};
+
+// Used only for native calculations that write several caller-owned objects.
+// Lock aliases once and use a consistent order. Python calls belong outside
+// this scope so no code can reenter holding one of these mutexes.
+template<size_t Count>
+class PyGLMObjectLockSet {
+#ifdef Py_GIL_DISABLED
+	std::array<PyMutex*, Count> mutexes;
+	size_t count;
+
+public:
+	explicit PyGLMObjectLockSet(const std::array<PyObject*, Count>& objects) {
+		for (size_t i = 0; i < Count; ++i) mutexes[i] = &objects[i]->ob_mutex;
+		std::sort(mutexes.begin(), mutexes.end(), std::less<PyMutex*>());
+		count = std::unique(mutexes.begin(), mutexes.end()) - mutexes.begin();
+		for (size_t i = 0; i < count; ++i) PyMutex_Lock(mutexes[i]);
+	}
+	~PyGLMObjectLockSet() {
+		for (size_t i = count; i > 0; --i) PyMutex_Unlock(mutexes[i - 1]);
+	}
+#else
+public:
+	explicit PyGLMObjectLockSet(const std::array<PyObject*, Count>&) {}
+#endif
+	PyGLMObjectLockSet(const PyGLMObjectLockSet&) = delete;
+	PyGLMObjectLockSet& operator=(const PyGLMObjectLockSet&) = delete;
 };
 
 template<typename Object>
@@ -98,6 +134,15 @@ static std::array<PyGetSetDef, Count> PyGLM_component_descriptors(PyMemberDef (&
 		descriptors[i] = {member.name, PyGLM_get_component, PyGLM_set_component, member.doc, &member};
 	}
 	return descriptors;
+}
+
+static void PyGLM_install_vector_descriptors(PyTypeObject& type, PyGetSetDef (&descriptors)[5]) {
+	for (size_t i = 0; i < 4 && type.tp_members[i].name != NULL; ++i) {
+		PyMemberDef& member = type.tp_members[i];
+		descriptors[i] = {member.name, PyGLM_get_component, PyGLM_set_component, member.doc, &member};
+	}
+	type.tp_members = NULL;
+	type.tp_getset = descriptors;
 }
 
 template<typename Iterator, typename Length>

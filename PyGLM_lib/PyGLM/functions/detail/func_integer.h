@@ -31,21 +31,25 @@ uaddCarry_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(1, glm::uint, arg2) && Py_TYPE(arg3) == &huvec1Type) {
 			glm::uvec1 o = PyGLM_Vec_PTI_Get0(1, glm::uint, arg1);
 			glm::uvec1 o2 = PyGLM_Vec_PTI_Get1(1, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<1, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(2, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(2, glm::uint, arg2) && Py_TYPE(arg3) == &huvec2Type) {
 			glm::uvec2 o = PyGLM_Vec_PTI_Get0(2, glm::uint, arg1);
 			glm::uvec2 o2 = PyGLM_Vec_PTI_Get1(2, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<2, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(3, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(3, glm::uint, arg2) && Py_TYPE(arg3) == &huvec3Type) {
 			glm::uvec3 o = PyGLM_Vec_PTI_Get0(3, glm::uint, arg1);
 			glm::uvec3 o2 = PyGLM_Vec_PTI_Get1(3, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<3, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(4, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(4, glm::uint, arg2) && Py_TYPE(arg3) == &huvec4Type) {
 			glm::uvec4 o = PyGLM_Vec_PTI_Get0(4, glm::uint, arg1);
 			glm::uvec4 o2 = PyGLM_Vec_PTI_Get1(4, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<4, glm::uint>*)arg3)->super_type));
 		}
 	}
@@ -80,21 +84,25 @@ usubBorrow_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(1, glm::uint, arg2) && Py_TYPE(arg3) == &huvec1Type) {
 			glm::uvec1 o = PyGLM_Vec_PTI_Get0(1, glm::uint, arg1);
 			glm::uvec1 o2 = PyGLM_Vec_PTI_Get1(1, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<1, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(2, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(2, glm::uint, arg2) && Py_TYPE(arg3) == &huvec2Type) {
 			glm::uvec2 o = PyGLM_Vec_PTI_Get0(2, glm::uint, arg1);
 			glm::uvec2 o2 = PyGLM_Vec_PTI_Get1(2, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<2, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(3, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(3, glm::uint, arg2) && Py_TYPE(arg3) == &huvec3Type) {
 			glm::uvec3 o = PyGLM_Vec_PTI_Get0(3, glm::uint, arg1);
 			glm::uvec3 o2 = PyGLM_Vec_PTI_Get1(3, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<3, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(4, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(4, glm::uint, arg2) && Py_TYPE(arg3) == &huvec4Type) {
 			glm::uvec4 o = PyGLM_Vec_PTI_Get0(4, glm::uint, arg1);
 			glm::uvec4 o2 = PyGLM_Vec_PTI_Get1(4, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<4, glm::uint>*)arg3)->super_type));
 		}
 	}
@@ -127,24 +135,28 @@ umulExtended_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(1, glm::uint, arg2) && Py_TYPE(arg3) == &huvec1Type && Py_TYPE(arg4) == &huvec1Type) {
 			glm::uvec1 o = PyGLM_Vec_PTI_Get0(1, glm::uint, arg1);
 			glm::uvec1 o2 = PyGLM_Vec_PTI_Get1(1, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<1, glm::uint>*)arg3)->super_type, ((vec<1, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(2, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(2, glm::uint, arg2) && Py_TYPE(arg3) == &huvec2Type && Py_TYPE(arg4) == &huvec2Type) {
 			glm::uvec2 o = PyGLM_Vec_PTI_Get0(2, glm::uint, arg1);
 			glm::uvec2 o2 = PyGLM_Vec_PTI_Get1(2, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<2, glm::uint>*)arg3)->super_type, ((vec<2, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(3, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(3, glm::uint, arg2) && Py_TYPE(arg3) == &huvec3Type && Py_TYPE(arg4) == &huvec3Type) {
 			glm::uvec3 o = PyGLM_Vec_PTI_Get0(3, glm::uint, arg1);
 			glm::uvec3 o2 = PyGLM_Vec_PTI_Get1(3, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<3, glm::uint>*)arg3)->super_type, ((vec<3, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(4, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(4, glm::uint, arg2) && Py_TYPE(arg3) == &huvec4Type && Py_TYPE(arg4) == &huvec4Type) {
 			glm::uvec4 o = PyGLM_Vec_PTI_Get0(4, glm::uint, arg1);
 			glm::uvec4 o2 = PyGLM_Vec_PTI_Get1(4, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<4, glm::uint>*)arg3)->super_type, ((vec<4, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
@@ -178,24 +190,28 @@ imulExtended_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, int, arg1) && PyGLM_Vec_PTI_Check1(1, int, arg2) && Py_TYPE(arg3) == &hivec1Type && Py_TYPE(arg4) == &hivec1Type) {
 			glm::ivec1 o = PyGLM_Vec_PTI_Get0(1, int, arg1);
 			glm::ivec1 o2 = PyGLM_Vec_PTI_Get1(1, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<1, int>*)arg3)->super_type, ((vec<1, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(2, int, arg1) && PyGLM_Vec_PTI_Check1(2, int, arg2) && Py_TYPE(arg3) == &hivec2Type && Py_TYPE(arg4) == &hivec2Type) {
 			glm::ivec2 o = PyGLM_Vec_PTI_Get0(2, int, arg1);
 			glm::ivec2 o2 = PyGLM_Vec_PTI_Get1(2, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<2, int>*)arg3)->super_type, ((vec<2, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(3, int, arg1) && PyGLM_Vec_PTI_Check1(3, int, arg2) && Py_TYPE(arg3) == &hivec3Type && Py_TYPE(arg4) == &hivec3Type) {
 			glm::ivec3 o = PyGLM_Vec_PTI_Get0(3, int, arg1);
 			glm::ivec3 o2 = PyGLM_Vec_PTI_Get1(3, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<3, int>*)arg3)->super_type, ((vec<3, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(4, int, arg1) && PyGLM_Vec_PTI_Check1(4, int, arg2) && Py_TYPE(arg3) == &hivec4Type && Py_TYPE(arg4) == &hivec4Type) {
 			glm::ivec4 o = PyGLM_Vec_PTI_Get0(4, int, arg1);
 			glm::ivec4 o2 = PyGLM_Vec_PTI_Get1(4, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<4, int>*)arg3)->super_type, ((vec<4, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}

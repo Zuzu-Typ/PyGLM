@@ -4,7 +4,6 @@ on: [push, pull_request, workflow_dispatch]
 
 env:
   CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
-  CIBW_TEST_COMMAND: pytest "{project}/test" -v
 
 jobs:
   test-build:
@@ -49,6 +48,7 @@ jobs:
           #   platform: windows
           #   archs: AMD64
           #   build: cp314t-win_amd64
+          #   free-threaded: true
           # - name: Windows AMD64 CPython 3.15
           #   os: windows-latest
           #   platform: windows
@@ -59,6 +59,7 @@ jobs:
             platform: windows
             archs: AMD64
             build: cp315t-win_amd64
+            free-threaded: true
           # - name: Windows ARM64
           #   os: windows-11-arm
           #   platform: windows
@@ -88,12 +89,14 @@ jobs:
             platform: linux
             archs: x86_64
             build: cp314t-manylinux_x86_64
+            free-threaded: true
             manylinux-image: manylinux_2_34
           - name: manylinux_2_34 x86_64 CPython 3.15t
             os: ubuntu-latest
             platform: linux
             archs: x86_64
             build: cp315t-manylinux_x86_64
+            free-threaded: true
             manylinux-image: manylinux_2_34
           # - name: musllinux_1_2 x86_64
           #   os: ubuntu-latest
@@ -125,6 +128,7 @@ jobs:
     env:
       CIBW_ARCHS: ${{ matrix.archs }}
       CIBW_BUILD: ${{ matrix.build || 'cp315-*' }}
+      CIBW_TEST_COMMAND: ${{ matrix.free-threaded && 'python -X gil=0 -m pytest "{project}/test" -v' || 'python -m pytest "{project}/test" -v' }}
       CIBW_TEST_REQUIRES: ${{ matrix.manylinux-image == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
 
     steps:
