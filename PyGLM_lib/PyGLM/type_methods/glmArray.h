@@ -50,7 +50,7 @@ static PyObject* glmArray_snapshot_array(glmArray* source) {
 	PyGLMOwnedRef snapshot(glmArrayType.tp_alloc(&glmArrayType, 0));
 	if (!snapshot) return NULL;
 	const PyGLMLock layout(source->lock);
-	const PyGLMLock values(source->values_lock());
+	const PyGLMObjectLock values(source->values_owner());
 	if (!glmArray_copy_storage(reinterpret_cast<glmArray*>(snapshot.get()), source)) return NULL;
 	return snapshot.release();
 }
@@ -86,7 +86,7 @@ static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, Ext
 		{
 			const PyGLMLockPair layout(lhs->lock, rhs->lock);
 			if (!float_division_warning || (lhs->format != 'f' && lhs->format != 'd')) {
-				const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
+				const PyGLMObjectLockPair values(lhs->values_owner(), rhs->values_owner());
 				return operation(left, right, extra...);
 			}
 		}
@@ -99,7 +99,7 @@ static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, Ext
 		if (!rhs_copy) return NULL;
 		{
 			const PyGLMLockPair layout(lhs->lock, rhs->lock);
-			const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
+			const PyGLMObjectLockPair values(lhs->values_owner(), rhs->values_owner());
 			if (!glmArray_copy_storage(reinterpret_cast<glmArray*>(lhs_copy.get()), lhs) ||
 				!glmArray_copy_storage(reinterpret_cast<glmArray*>(rhs_copy.get()), rhs)) return NULL;
 		}
@@ -136,10 +136,7 @@ static int glmArray_replace_storage(glmArray* self, glmArray* replacement) {
 			std::swap(self->readonly, replacement->readonly);
 			std::swap(self->data, replacement->data);
 			std::swap(self->backing_view, replacement->backing_view);
-			std::swap(self->shared_data_lock, replacement->shared_data_lock);
-#ifdef Py_GIL_DISABLED
-			std::swap(self->data_lock.borrowed, replacement->data_lock.borrowed);
-#endif
+			std::swap(self->shared_owner, replacement->shared_owner);
 			return 0;
 		}
 	}
@@ -172,7 +169,7 @@ glmArray_to_bytes(glmArray* self, PyObject*) {
 	const glmArrayPin pin(self);
 	PyObject* result = PyBytes_FromStringAndSize(NULL, self->nBytes);
 	if (result != NULL && self->nBytes > 0) {
-		const PyGLMLock guard(self->values_lock());
+		const PyGLMObjectLock guard(self->values_owner());
 		memcpy(PyBytes_AS_STRING(result), self->data, self->nBytes);
 	}
 	return result;
@@ -351,7 +348,7 @@ glmArray_reinterpret_cast(glmArray* self, PyObject* arg) {
 			out->setShape(pto->C, pto->R);
 
 			out->backing_view = backing.release();
-			out->shared_data_lock = &self->values_lock();
+			out->shared_owner = self->values_owner();
 			return (PyObject*)out;
 		}
 
@@ -438,7 +435,7 @@ glmArray_reinterpret_cast(glmArray* self, PyObject* arg) {
 			}
 
 			out->backing_view = backing.release();
-			out->shared_data_lock = &self->values_lock();
+			out->shared_owner = self->values_owner();
 			return (PyObject*)out;
 		}
 	}
@@ -521,7 +518,7 @@ glmArray_getCtype(glmArray* self, void*) {
 
 template<typename T>
 static void glmArray_store_item(glmArray* self, Py_ssize_t index, T value) {
-	const PyGLMLock guard(self->values_lock());
+	const PyGLMObjectLock guard(self->values_owner());
 	memcpy(static_cast<char*>(self->data) + index * self->itemSize, &value, sizeof(value));
 }
 
@@ -718,7 +715,7 @@ static int glmArray_delete_items(glmArray* self, Py_ssize_t start, Py_ssize_t st
 		return 0;
 	}
 
-	const PyGLMLock values_guard(self->values_lock());
+	const PyGLMObjectLock values_guard(self->values_owner());
 	auto* data = static_cast<char*>(self->data);
 	if (step == 1) {
 		memmove(data + start * self->itemSize, data + stop * self->itemSize,
@@ -925,7 +922,7 @@ static bool glmArray_snapshot_item(glmArray* self, Py_ssize_t index, glmArrayIte
 	item.glm_type = self->glmType;
 	item.format = self->format;
 	memcpy(item.shape, self->shape, sizeof(item.shape));
-	const PyGLMLock values_guard(self->values_lock());
+	const PyGLMObjectLock values_guard(self->values_owner());
 	memcpy(item.data, static_cast<const char*>(self->data) + index * self->itemSize, self->itemSize);
 	return true;
 }
@@ -1114,7 +1111,7 @@ glmArray_getbuffer(glmArray* self, Py_buffer* view, int flags) {
 				PyErr_NoMemory();
 				return -1;
 			}
-			const PyGLMLock values_guard(self->values_lock());
+			const PyGLMObjectLock values_guard(self->values_owner());
 			if (PyBuffer_ToContiguous(info->copy, &source, source.len, copyOrder) < 0) {
 				PyMem_Free(info->copy);
 				PyMem_Free(info);
@@ -1240,7 +1237,7 @@ glmArray_split_components(glmArray* self, PyObject*) {
 	}
 
 	if (self->itemCount > 0) {
-		const PyGLMLock guard(self->values_lock());
+		const PyGLMObjectLock guard(self->values_owner());
 		for (uint8 i = 0; i < componentCount; i++) {
 			auto* arr = reinterpret_cast<glmArray*>(PyTuple_GET_ITEM(out.get(), i));
 			const char* source = static_cast<const char*>(self->data) + i * arr->itemSize;
@@ -1253,69 +1250,36 @@ glmArray_split_components(glmArray* self, PyObject*) {
 	return out.release();
 }
 
-static PyObject* do_reduce(std::vector<PyObject*> objects, PyObject* callable) {
-	const size_t object_count = objects.size();
-
-	PyObject* result = objects[0];
-
-	PyObject* args = PyTuple_New(2);
-
-	for (size_t i = 1; i < object_count; i++) {
-		PyObject* nextObj = objects[i];
-
-		PyTuple_SET_ITEM(args, 0, result);
-
-		PyTuple_SET_ITEM(args, 1, nextObj);
-
-		PyObject* newResult = PyObject_Call(callable, args, NULL);
-
-		Py_DECREF(result);
-		Py_DECREF(nextObj);
-
-		if (newResult == NULL) {
-			PyTuple_SET_ITEM(args, 0, NULL);
-			PyTuple_SET_ITEM(args, 1, NULL);
-			Py_DECREF(args);
-			return NULL;
-		}
-
-		result = newResult;
-	}
-
-	PyTuple_SET_ITEM(args, 0, NULL);
-	PyTuple_SET_ITEM(args, 1, NULL);
-	Py_DECREF(args);
-
-	return result;
-}
-
 static PyObject* glmArray_reduce(glmArray* self, PyObject* args) {
-	PyObject* arg1, * arg2 = NULL;
-	if (!PyArg_UnpackTuple(args, "reduce", 1, 2, &arg1, &arg2)) return NULL;
-
-	if (!PyCallable_Check(arg1)) {
-		PyGLM_TYPEERROR_O("reduce() requires a function or callable as it's first argument. Got ", arg1);
+	PyObject* func;
+	PyObject* initializer = NULL;
+	if (!PyArg_UnpackTuple(args, "reduce", 1, 2, &func, &initializer)) return NULL;
+	if (!PyCallable_Check(func)) {
+		PyGLM_TYPEERROR_O("reduce() requires a function or callable as it's first argument. Got ", func);
 		return NULL;
 	}
 
-	std::vector<PyObject*> objects;
-
-	if (arg2 != NULL) { // initializer
-		if (!((self->glmType == PyGLM_TYPE_CTYPES && PyGLM_Number_Check(arg2)) || PyObject_TypeCheck(arg2, self->subtype))) {
-			PyGLM_TYPEERROR_O("Invalid argument type for initializer of reduce(): ", arg2);
-			return NULL;
-		}
-		Py_INCREF(arg2);
-		objects.push_back(arg2);
+	PyGLMOwnedRef snapshot(glmArray_snapshot_array(self));
+	if (!snapshot) return NULL;
+	auto* source = reinterpret_cast<glmArray*>(snapshot.get());
+	if (initializer != NULL &&
+		!((source->glmType == PyGLM_TYPE_CTYPES && PyGLM_Number_Check(initializer)) ||
+			PyObject_TypeCheck(initializer, source->subtype))) {
+		PyGLM_TYPEERROR_O("Invalid argument type for initializer of reduce(): ", initializer);
+		return NULL;
 	}
+	PyGLM_ASSERT(source->itemCount > 0 || initializer != NULL, "Cannot reduce an empty array with no initializer.");
 
-	PyGLM_ASSERT((self->itemCount + objects.size() > 0), "Cannot reduce an empty array with no initializer.");
-
-	for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-		objects.push_back(glmArray_get(self, i));
+	PyGLMOwnedRef elements(glmArray_to_tuple(source, NULL));
+	if (!elements) return NULL;
+	Py_ssize_t index = 0;
+	if (initializer == NULL) initializer = PyTuple_GET_ITEM(elements.get(), index++);
+	PyGLMOwnedRef result(PyGLM_INCREF(initializer));
+	for (; index < source->itemCount; ++index) {
+		result.reset(PyObject_CallFunctionObjArgs(func, result.get(), PyTuple_GET_ITEM(elements.get(), index), NULL));
+		if (!result) return NULL;
 	}
-
-	return do_reduce(objects, arg1);
+	return result.release();
 }
 
 template<typename T>
@@ -1575,6 +1539,7 @@ glmArray_as_reference(PyObject*, PyObject* arg) {
 				return PyErr_NoMemory();
 			}
 			out->nBytes = view.len;
+			const PyGLMObjectLock lock(PyGLM_buffer_owner(view.obj));
 			if (matrix) {
 				const auto* input = static_cast<const char*>(view.buf);
 				auto* output = static_cast<char*>(out->data);
@@ -1599,22 +1564,7 @@ glmArray_as_reference(PyObject*, PyObject* arg) {
 	out->nBytes = view.len;
 	out->readonly = view.readonly != 0;
 	out->reference = PyGLM_INCREF(arg);
-	PyObject* owner = PyMemoryView_GET_BASE(backing.get());
-	if (owner != NULL && PyObject_TypeCheck(owner, &glmArrayType)) {
-		out->shared_data_lock = &reinterpret_cast<glmArray*>(owner)->values_lock();
-	}
-#ifdef Py_GIL_DISABLED
-	else if (owner != NULL && PyGLM_Is_PyGLM_Type(Py_TYPE(owner))) {
-		auto* type = reinterpret_cast<PyGLMTypeObject*>(Py_TYPE(owner));
-		if (type->glmType == PyGLM_TYPE_MVEC) {
-			// The buffer export prevents the view from rebinding its owner.
-			auto* column = reinterpret_cast<mvec_helper*>(owner);
-			const PyGLMLock guard(column->lock);
-			owner = column->master;
-		}
-		if (owner != NULL) out->data_lock.borrowed = &owner->ob_mutex;
-	}
-#endif
+	out->shared_owner = PyGLM_buffer_owner(PyMemoryView_GET_BASE(backing.get()));
 	out->backing_view = backing.release();
 	return result.release();
 }
@@ -1805,7 +1755,7 @@ static PyObject* glmArray_concat(PyObject* obj1, PyObject* obj2) {
 		return PyErr_NoMemory();
 	}
 	{
-		const PyGLMLockPair guard(arr1->values_lock(), arr2->values_lock());
+		const PyGLMObjectLockPair guard(arr1->values_owner(), arr2->values_owner());
 		if (arr1->nBytes > 0) memcpy(out->data, arr1->data, arr1->nBytes);
 		if (arr2->nBytes > 0) memcpy(static_cast<char*>(out->data) + arr1->nBytes, arr2->data, arr2->nBytes);
 	}
@@ -1842,7 +1792,7 @@ static PyObject* glmArray_repeat(glmArray* self, PyObject* count) {
 			return PyErr_NoMemory();
 		}
 		if (countAsSsizet >= 1) {
-			const PyGLMLock guard(self->values_lock());
+			const PyGLMObjectLock guard(self->values_owner());
 			memcpy(out->data, self->data, self->nBytes);
 		}
 		for (Py_ssize_t i = 1; i < countAsSsizet;) {
@@ -1917,7 +1867,7 @@ glmArray_mp_subscript(glmArray* self, PyObject* key) {
 			Py_INCREF(self);
 			out->reference = (PyObject*)self;
 			out->backing_view = backing.release();
-			out->shared_data_lock = &self->values_lock();
+			out->shared_owner = self->values_owner();
 		}
 		else {
 			out->readonly = false;
@@ -1927,7 +1877,7 @@ glmArray_mp_subscript(glmArray* self, PyObject* key) {
 				PyErr_SetString(PyExc_MemoryError, "out of memory");
 				return NULL;
 			}
-			const PyGLMLock guard(self->values_lock());
+			const PyGLMObjectLock guard(self->values_owner());
 			for (Py_ssize_t i = 0; i < slicelength; ++i) {
 				memcpy(static_cast<char*>(out->data) + i * self->itemSize,
 					static_cast<const char*>(self->data) + (start + i * step) * self->itemSize, self->itemSize);
@@ -1979,7 +1929,7 @@ glmArray_mp_ass_subscript(glmArray* self, PyObject* key, PyObject* value) {
 		PyGLMOwnedRef values(glmArray_to_bytes(valueArr, NULL));
 		if (!values) return -1;
 		const char* source = PyBytes_AS_STRING(values.get());
-		const PyGLMLock guard(self->values_lock());
+		const PyGLMObjectLock guard(self->values_owner());
 		for (Py_ssize_t i = 0; i < slicelength; ++i) {
 			memcpy(static_cast<char*>(self->data) + (start + i * step) * self->itemSize,
 				source + i * self->itemSize, self->itemSize);
@@ -2392,7 +2342,7 @@ glmArray_repr_ctypes(glmArray* self) {
 static PyObject* 
 glmArray_str(glmArray* self) {
 	const glmArrayPin pin(self);
-	const PyGLMLock guard(self->values_lock());
+	const PyGLMObjectLock guard(self->values_owner());
 	switch (self->glmType) {
 	case PyGLM_TYPE_VEC:
 		switch (self->format) {
@@ -2477,7 +2427,7 @@ glmArray_str(glmArray* self) {
 
 static PyObject* glmArray_repr(glmArray* self) {
 	const glmArrayPin pin(self);
-	const PyGLMLock guard(self->values_lock());
+	const PyGLMObjectLock guard(self->values_owner());
 	switch (self->glmType) {
 	case PyGLM_TYPE_VEC:
 		switch (self->format) {
@@ -2571,7 +2521,7 @@ glmArray_richcompare(glmArray* self, PyObject* other, int comp_type) {
 		const glmArrayPin left_pin(self);
 		const glmArrayPin right_pin(right);
 		if (self->nBytes == right->nBytes) {
-			const PyGLMLockPair guard(self->values_lock(), right->values_lock());
+			const PyGLMObjectLockPair guard(self->values_owner(), right->values_owner());
 			equal = self->nBytes == 0 || memcmp(self->data, right->data, self->nBytes) == 0;
 		}
 	}
@@ -2659,6 +2609,17 @@ glmArray_init_ctypes_tuple(glmArray* self, PyObject* args, Py_ssize_t argCount) 
 	return 0;
 }
 
+static int glmArray_copy_buffer_bytes(void* data, Py_ssize_t size, Py_buffer& view) {
+	const PyGLMObjectLock lock(PyGLM_buffer_owner(view.obj));
+	if (size <= view.len && PyBuffer_IsContiguous(&view, 'C')) {
+		if (size != 0) memcpy(data, view.buf, size);
+		return 0;
+	}
+	if (size == view.len) return PyBuffer_ToContiguous(data, &view, size, 'C');
+	PyErr_SetString(PyExc_BufferError, "Array element size does not match the buffer.");
+	return -1;
+}
+
 #define GLM_ARRAY_INIT_IF_IS_VEC_BUFFER(T) self->dtSize = sizeof(T);\
 self->itemSize = L * self->dtSize;\
 self->nBytes = self->itemSize * self->itemCount;\
@@ -2668,15 +2629,12 @@ if (self->data == NULL) {\
 	PyErr_SetString(PyExc_MemoryError, "out of memory");\
 	return -1;\
 }\
-memcpy(self->data, view.buf, self->nBytes);\
-PyBuffer_Release(&view);\
-return 0
+return glmArray_copy_buffer_bytes(self->data, self->nBytes, view)
 
 #define GLM_ARRAY_INIT_IF_IS_MAT_BUFFER(T) self->itemSize = self->dtSize * C * R;\
 self->subtype = (C == 2) ? (R == 2) ? PyGLM_MAT_TYPE<2, 2, T>() : (R == 3) ? PyGLM_MAT_TYPE<2, 3, T>() : PyGLM_MAT_TYPE<2, 4, T>() :\
 (C == 3) ? (R == 2) ? PyGLM_MAT_TYPE<3, 2, T>() : (R == 3) ? PyGLM_MAT_TYPE<3, 3, T>() : PyGLM_MAT_TYPE<3, 4, T>() :\
 (R == 2) ? PyGLM_MAT_TYPE<4, 2, T>() : (R == 3) ? PyGLM_MAT_TYPE<4, 3, T>() : PyGLM_MAT_TYPE<4, 4, T>();\
-PyBuffer_Release(&view);\
 return 0
 
 #define GLM_ARRAY_INIT_IF_IS_CTYPES_BUFFER(T) self->dtSize = sizeof(T);\
@@ -2688,9 +2646,7 @@ if (self->data == NULL) {\
 	PyErr_SetString(PyExc_MemoryError, "out of memory");\
 	return -1;\
 }\
-memcpy(self->data, view.buf, self->nBytes);\
-PyBuffer_Release(&view);\
-return 0
+return glmArray_copy_buffer_bytes(self->data, self->nBytes, view)
 
 static bool glmArray_copy_native_element(glmArray* array, PyGLMTypeObject* element_type,
 	Py_ssize_t index, PyObject* value)
@@ -2858,7 +2814,7 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 				return -1;
 			}
 			if (self->nBytes > 0) {
-				const PyGLMLock guard(other->values_lock());
+				const PyGLMObjectLock guard(other->values_owner());
 				memcpy(self->data, other->data, self->nBytes);
 			}
 			return 0;
@@ -2881,8 +2837,9 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 		// buffer protocol
 		if (PyObject_CheckBuffer(firstElement)) {
 			Py_buffer view;
-			if (PyObject_GetBuffer(firstElement, &view, PyBUF_RECORDS_RO) == -1 || view.buf == NULL || view.format == NULL || view.shape == NULL || view.strides == NULL) {
-				PyBuffer_Release(&view);
+			if (PyObject_GetBuffer(firstElement, &view, PyBUF_RECORDS_RO) < 0) return -1;
+			const PyGLMBufferRelease release{view};
+			if (view.buf == NULL || view.format == NULL || view.shape == NULL || view.strides == NULL || view.suboffsets != NULL) {
 				PyErr_SetString(PyExc_BufferError, "invalid buffer");
 				return -1;
 			}
@@ -2919,7 +2876,6 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 					GLM_ARRAY_INIT_IF_IS_CTYPES_BUFFER(bool);
 				default:
 					PyGLM_TYPEERROR_O("invalid argument type ", firstElement);
-					PyBuffer_Release(&view);
 					return -1;
 				}
 			}
@@ -2962,7 +2918,6 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 					GLM_ARRAY_INIT_IF_IS_VEC_BUFFER(bool);
 				default:
 					PyGLM_TYPEERROR_O("invalid argument type ", firstElement);
-					PyBuffer_Release(&view);
 					return -1;
 				}
 			}
@@ -2984,19 +2939,22 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 					return -1;
 				}
 
-				if (view.strides[0] == view.itemsize * C * R && view.strides[1] == view.itemsize && view.strides[2] == view.itemsize * R) {
-					memcpy(self->data, view.buf, view.len);
-				}
-				else {
-					char* dataPtr = (char*)self->data;
-					char* bufPtr = (char*)view.buf;
+				{
+					const PyGLMObjectLock lock(PyGLM_buffer_owner(view.obj));
+					if (view.strides[0] == view.itemsize * C * R && view.strides[1] == view.itemsize && view.strides[2] == view.itemsize * R) {
+						if (view.len != 0) memcpy(self->data, view.buf, view.len);
+					}
+					else {
+						char* dataPtr = (char*)self->data;
+						const char* bufPtr = (const char*)view.buf;
 
-					for (Py_ssize_t i0 = 0; i0 < self->itemCount; i0++) {
-						for (Py_ssize_t i1 = 0; i1 < R; i1++) {
-							for (Py_ssize_t i2 = 0; i2 < C; i2++) {
-								Py_ssize_t origOffset = (view.strides[0] * i0 + view.strides[1] * i1 + view.strides[2] * i2);
-								Py_ssize_t targetOffset = (view.itemsize * C * R * i0 + view.itemsize * i1 + view.itemsize * R * i2);
-								memcpy(dataPtr + targetOffset, bufPtr + origOffset, view.itemsize);
+						for (Py_ssize_t i0 = 0; i0 < self->itemCount; i0++) {
+							for (Py_ssize_t i1 = 0; i1 < R; i1++) {
+								for (Py_ssize_t i2 = 0; i2 < C; i2++) {
+									Py_ssize_t origOffset = (view.strides[0] * i0 + view.strides[1] * i1 + view.strides[2] * i2);
+									Py_ssize_t targetOffset = (view.itemsize * C * R * i0 + view.itemsize * i1 + view.itemsize * R * i2);
+									memcpy(dataPtr + targetOffset, bufPtr + origOffset, view.itemsize);
+								}
 							}
 						}
 					}
@@ -3021,13 +2979,11 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 					GLM_ARRAY_INIT_IF_IS_MAT_BUFFER(uint32);
 				default:
 					PyGLM_TYPEERROR_O("invalid argument type ", firstElement);
-					PyBuffer_Release(&view);
 					return -1;
 				}
 			}
 			else {
 				PyGLM_TYPEERROR_O("invalid argument type ", firstElement);
-				PyBuffer_Release(&view);
 				return -1;
 			}
 		}
@@ -3340,7 +3296,7 @@ array_hash_qua(glm::qua<T>* data, Py_ssize_t count) {
 static Py_hash_t
 array_hash(glmArray* self) {
 	const glmArrayPin pin(self);
-	const PyGLMLock guard(self->values_lock());
+	const PyGLMObjectLock guard(self->values_owner());
 	uint8& glmType = self->glmType;
 	PyTypeObject*& subtype = self->subtype;
 
@@ -3597,975 +3553,278 @@ array_hash(glmArray* self) {
 
 
 
+static PyObject* glmArray_from_callback_results(glmArray* self, PyObject* elements,
+	PyObject* ctype, bool filtering, const char* construction_error) {
+	const Py_ssize_t count = PyList_GET_SIZE(elements);
+	if (count == 0) {
+		auto* out = reinterpret_cast<glmArray*>(glmArray_new(&glmArrayType, NULL, NULL));
+		if (out == NULL) return NULL;
+		const PyGLMLock layout(self->lock);
+		out->dtSize = self->dtSize;
+		out->format = self->format;
+		out->glmType = self->glmType;
+		out->itemSize = self->itemSize;
+		memcpy(out->shape, self->shape, sizeof(out->shape));
+		out->subtype = self->subtype;
+		return reinterpret_cast<PyObject*>(out);
+	}
+
+	PyObject* first = PyList_GET_ITEM(elements, 0);
+	if (PyLong_CheckExact(first) || PyFloat_CheckExact(first) || PyBool_Check(first)) {
+		PyGLMOwnedRef args(PyTuple_New(count + 1));
+		if (!args) return NULL;
+		PyGLMOwnedRef default_ctype;
+		if (filtering) {
+			const PyGLMLock layout(self->lock);
+			default_ctype.reset(PyGLM_INCREF(reinterpret_cast<PyObject*>(self->subtype)));
+		}
+		else if (ctype == NULL) {
+			default_ctype.reset(glmArray_getCtype(self, NULL));
+			if (!default_ctype) return NULL;
+		}
+		PyTuple_SET_ITEM(args.get(), 0, ctype == NULL ? default_ctype.release() : PyGLM_INCREF(ctype));
+		for (Py_ssize_t i = 0; i < count; ++i) {
+			PyTuple_SET_ITEM(args.get(), i + 1, PyGLM_INCREF(PyList_GET_ITEM(elements, i)));
+		}
+		PyObject* out = glmArray_from_numbers(NULL, args.get());
+		if (out != NULL) return out;
+	}
+	else {
+		PyGLMOwnedRef args(PyList_AsTuple(elements));
+		if (!args) return NULL;
+		PyGLMOwnedRef out(glmArray_new(&glmArrayType, NULL, NULL));
+		if (!out) return NULL;
+		if (glmArray_init_storage(reinterpret_cast<glmArray*>(out.get()), args.get(), NULL) == 0) return out.release();
+	}
+	PyErr_SetString(PyExc_ValueError, construction_error);
+	return NULL;
+}
+
 static PyObject* glmArray_filter(glmArray* self, PyObject* func) {
-	std::vector<PyObject*> outObjects{};
+	if (!PyCallable_Check(func)) {
+		PyGLM_TYPEERROR_O("Invalid argument type for filter(). Expected callable, got ", func);
+		return NULL;
+	}
 
-	if (PyCallable_Check(func)) {
-		PyObject* argTuple = PyTuple_New(1);
-
-		for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-			PyObject* currentItem = glmArray_get(self, i);
-
-			// Abusing the SET_ITEM macro for increased performance
-			PyTuple_SET_ITEM(argTuple, 0, currentItem);
-
-			PyObject* filterResult = PyObject_CallObject(func, argTuple);
-
-			if (filterResult == NULL) {
-				Py_DECREF(currentItem);
-				Py_DECREF(argTuple);
-				return NULL;
-			}
-
-			bool filterResultAsBool;
-
-			if (PyBool_Check(filterResult)) {
-				filterResultAsBool = (filterResult == Py_True);
-			}
-			else {
-				int filterResultAsInt = PyObject_IsTrue(filterResult);
-				if (filterResultAsInt == -1) {
-					PyErr_SetString(PyExc_ValueError, "The result of the filter function could not be interpreted as bool.");
-					return NULL;
-				}
-				filterResultAsBool = static_cast<bool>(filterResultAsInt);
-			}
-
-			Py_DECREF(filterResult);
-
-			if (filterResultAsBool) {
-				outObjects.push_back(currentItem);
-			}
-			else {
-				Py_DECREF(currentItem);
-			}
-		}
-		// Setting the first argument of the abused tuple to NULL to avoid memory corruption when DECREF is called
-		PyTuple_SET_ITEM(argTuple, 0, NULL);
-
-		Py_DECREF(argTuple);
-
-		const size_t outObjectsSize = outObjects.size();
-		
-		if (outObjectsSize) {
-			PyObject* firstOutObject = outObjects[0];
-			if (PyLong_CheckExact(firstOutObject) || PyFloat_CheckExact(firstOutObject) || PyBool_Check(firstOutObject)) {
-				// for number values
-
-				PyObject* fromNumbersArgs = PyTuple_New(outObjectsSize + 1);
-				PyTuple_SET_ITEM(fromNumbersArgs, 0, PyGLM_INCREF((PyObject*)self->subtype));
-
-				for (size_t i = 0; i < outObjectsSize; i++) {
-					PyTuple_SET_ITEM(fromNumbersArgs, i + 1, outObjects[i]);
-				}
-
-				PyObject* out = glmArray_from_numbers(NULL, fromNumbersArgs);
-				Py_DECREF(fromNumbersArgs);
-				if (out == NULL) {
-					PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the filtered values. This should not occur.");
-					return NULL;
-				}
-				return out;
-			}
-			// for other values
-			PyObject* args = PyTuple_New(outObjectsSize);
-			for (size_t i = 0; i < outObjectsSize; i++) {
-				PyTuple_SET_ITEM(args, i, outObjects[i]);
-			}
-			glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-			int initResult = glmArray_init_storage(outArray, args, NULL);
-			Py_DECREF(args);
-			if (initResult == 0) {
-				return (PyObject*)outArray;
-			}
-			PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the filtered values. This should not occur.");
+	PyGLMOwnedRef elements(PyList_New(0));
+	if (!elements) return NULL;
+	for (Py_ssize_t index = 0;; ++index) {
+		glmArrayItem item;
+		if (!glmArray_snapshot_item(self, index, item)) break;
+		PyGLMOwnedRef element(glmArray_pack_item(item));
+		if (!element) return NULL;
+		PyGLMOwnedRef result(PyObject_CallFunctionObjArgs(func, element.get(), NULL));
+		if (!result) return NULL;
+		const int truthy = PyObject_IsTrue(result.get());
+		if (truthy < 0) {
+			PyErr_SetString(PyExc_ValueError, "The result of the filter function could not be interpreted as bool.");
 			return NULL;
 		}
-
-		// for empty results
-		glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-		outArray->dtSize = self->dtSize;
-		outArray->format = self->format;
-		outArray->glmType = self->glmType;
-		outArray->itemSize = self->itemSize;
-		outArray->shape[0] = self->shape[0];
-		outArray->shape[1] = self->shape[1];
-		outArray->subtype = self->subtype;
-		return (PyObject*)outArray;
+		if (truthy && PyList_Append(elements.get(), element.get()) < 0) return NULL;
 	}
-	PyGLM_TYPEERROR_O("Invalid argument type for filter(). Expected callable, got ", func);
-	return NULL;
+
+	return glmArray_from_callback_results(self, elements.get(), NULL, true,
+		"Failed to construct the array from the filtered values. This should not occur.");
 }
-
-static PyObject* glmArray_map_binary(glmArray* self, PyObject* func, PyObject* arg, PyObject* requested_ctypes_type) {
-	std::vector<PyObject*> outObjects{};
-
-	PyObject* argTuple = PyTuple_New(2);
-
-	if (PyCallable_Check(func)) {
-		if (PyObject_TypeCheck(arg, &glmArrayType)) { // arg is an array
-			glmArray* other = (glmArray*)arg;
-
-			if (other->itemCount != self->itemCount) {
-				PyErr_SetString(PyExc_ValueError, "Invalid argument value for 'map_binary()'. The supplied array doesn't have the same item count as this one.");
-				return NULL;
-			}
-
-			for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-				PyObject* currentItem1 = glmArray_get(self, i);
-				PyObject* currentItem2 = glmArray_get(other, i);
-
-				// Abusing the SET_ITEM macro for increased performance
-				PyTuple_SET_ITEM(argTuple, 0, currentItem1);
-				PyTuple_SET_ITEM(argTuple, 1, currentItem2);
-
-				PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-				if (mapResult == NULL) {
-					return NULL;
-				}
-
-				if (mapResult != Py_None) {
-					if (PyTuple_Check(mapResult)) {
-						for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-							outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-						}
-						Py_DECREF(mapResult);
-					}
-					else {
-						outObjects.push_back(mapResult);
-					}
-				}
-				else {
-					Py_DECREF(mapResult);
-				}
-				Py_DECREF(currentItem1);
-				Py_DECREF(currentItem2);
-			}
-		}
-		else { // arg is a constant second argument
-			PyTuple_SET_ITEM(argTuple, 1, arg);
-			for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-				PyObject* currentItem = glmArray_get(self, i);
-
-				// Abusing the SET_ITEM macro for increased performance
-				PyTuple_SET_ITEM(argTuple, 0, currentItem);
-
-				PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-				if (mapResult == NULL) {
-					return NULL;
-				}
-
-				if (mapResult != Py_None) {
-					if (PyTuple_Check(mapResult)) {
-						for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-							outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-						}
-						Py_DECREF(mapResult);
-					}
-					else {
-						outObjects.push_back(mapResult);
-					}
-				}
-				else {
-					Py_DECREF(mapResult);
-				}
-				Py_DECREF(currentItem);
-			}
-		}
-
-
-		// Setting the items of the abused tuple to NULL to avoid memory corruption when DECREF is called
-		PyTuple_SET_ITEM(argTuple, 0, NULL);
-		PyTuple_SET_ITEM(argTuple, 1, NULL);
-
-		Py_DECREF(argTuple);
-
-		const size_t outObjectsSize = outObjects.size();
-
-		if (outObjectsSize) {
-			PyObject* firstOutObject = outObjects[0];
-			if (PyLong_CheckExact(firstOutObject) || PyFloat_CheckExact(firstOutObject) || PyBool_Check(firstOutObject)) {
-				// for number values
-				if (requested_ctypes_type == NULL) {
-					requested_ctypes_type = glmArray_getCtype(self, NULL);
-				}
-				PyObject* fromNumbersArgs = PyTuple_New(outObjectsSize + 1);
-				PyTuple_SET_ITEM(fromNumbersArgs, 0, requested_ctypes_type);
-
-				for (size_t i = 0; i < outObjectsSize; i++) {
-					PyTuple_SET_ITEM(fromNumbersArgs, i + 1, outObjects[i]);
-				}
-
-				PyObject* out = glmArray_from_numbers(NULL, fromNumbersArgs);
-				Py_DECREF(fromNumbersArgs);
-				if (out == NULL) {
-					PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
-					return NULL;
-				}
-				return out;
-			}
-			// for other values
-			PyObject* args = PyTuple_New(outObjectsSize);
-			for (size_t i = 0; i < outObjectsSize; i++) {
-				PyTuple_SET_ITEM(args, i, outObjects[i]);
-			}
-			glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-			int initResult = glmArray_init_storage(outArray, args, NULL);
-			Py_DECREF(args);
-			if (initResult == 0) {
-				return (PyObject*)outArray;
-			}
-			PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
-			return NULL;
-		}
-		// for empty results
-		glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-		outArray->dtSize = self->dtSize;
-		outArray->format = self->format;
-		outArray->glmType = self->glmType;
-		outArray->itemSize = self->itemSize;
-		outArray->shape[0] = self->shape[0];
-		outArray->shape[1] = self->shape[1];
-		outArray->subtype = self->subtype;
-		return (PyObject*)outArray;
-	}
-	PyGLM_TYPEERROR_2O("Invalid argument type for map_binary(). Expected callable, got ", func, arg);
-	return NULL;
-}
-
-static PyObject* glmArray_map_ternary(glmArray* self, PyObject* func, PyObject* arg1, PyObject* arg2, PyObject* requested_ctypes_type) {
-	std::vector<PyObject*> outObjects{};
-
-	PyObject* argTuple = PyTuple_New(3);
-
-	if (PyCallable_Check(func)) {
-		if (PyObject_TypeCheck(arg1, &glmArrayType)) { // arg1 is an array
-			glmArray* other1 = (glmArray*)arg1;
-
-			if (other1->itemCount != self->itemCount) {
-				PyErr_SetString(PyExc_ValueError, "Invalid argument value for 'map_ternary()'. One of the supplied arrays doesn't have the same item count as this one.");
-				return NULL;
-			}
-
-			if (PyObject_TypeCheck(arg2, &glmArrayType)) { // arg2 is an array
-				glmArray* other2 = (glmArray*)arg2;
-
-				if (other2->itemCount != self->itemCount) {
-					PyErr_SetString(PyExc_ValueError, "Invalid argument value for 'map_ternary()'. One of the supplied arrays doesn't have the same item count as this one.");
-					return NULL;
-				}
-
-				for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-					PyObject* currentItem1 = glmArray_get(self, i);
-					PyObject* currentItem2 = glmArray_get(other1, i);
-					PyObject* currentItem3 = glmArray_get(other2, i);
-
-					// Abusing the SET_ITEM macro for increased performance
-					PyTuple_SET_ITEM(argTuple, 0, currentItem1);
-					PyTuple_SET_ITEM(argTuple, 1, currentItem2);
-					PyTuple_SET_ITEM(argTuple, 2, currentItem3);
-
-					PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-					if (mapResult == NULL) {
-						return NULL;
-					}
-
-					if (mapResult != Py_None) {
-						if (PyTuple_Check(mapResult)) {
-							for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-								outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-							}
-							Py_DECREF(mapResult);
-						}
-						else {
-							outObjects.push_back(mapResult);
-						}
-					}
-					else {
-						Py_DECREF(mapResult);
-					}
-					Py_DECREF(currentItem1);
-					Py_DECREF(currentItem2);
-					Py_DECREF(currentItem3);
-				}
-			}
-			else { // arg2 is a constant third argument
-				PyTuple_SET_ITEM(argTuple, 2, arg2);
-
-				for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-					PyObject* currentItem1 = glmArray_get(self, i);
-					PyObject* currentItem2 = glmArray_get(other1, i);
-
-					// Abusing the SET_ITEM macro for increased performance
-					PyTuple_SET_ITEM(argTuple, 0, currentItem1);
-					PyTuple_SET_ITEM(argTuple, 1, currentItem2);
-
-					PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-					if (mapResult == NULL) {
-						return NULL;
-					}
-
-					if (mapResult != Py_None) {
-						if (PyTuple_Check(mapResult)) {
-							for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-								outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-							}
-							Py_DECREF(mapResult);
-						}
-						else {
-							outObjects.push_back(mapResult);
-						}
-					}
-					else {
-						Py_DECREF(mapResult);
-					}
-					Py_DECREF(currentItem1);
-					Py_DECREF(currentItem2);
-				}
-			}
-		}
-		else { // arg1 is a constant second argument
-			PyTuple_SET_ITEM(argTuple, 1, arg1);
-
-			if (PyObject_TypeCheck(arg2, &glmArrayType)) {
-				glmArray* other = (glmArray*)arg2;
-
-				if (other->itemCount != self->itemCount) {
-					PyErr_SetString(PyExc_ValueError, "Invalid argument value for 'map_ternary()'. The supplied array doesn't have the same item count as this one.");
-					return NULL;
-				}
-
-				for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-					PyObject* currentItem1 = glmArray_get(self, i);
-					PyObject* currentItem3 = glmArray_get(other, i);
-
-					// Abusing the SET_ITEM macro for increased performance
-					PyTuple_SET_ITEM(argTuple, 0, currentItem1);
-					PyTuple_SET_ITEM(argTuple, 2, currentItem3);
-
-					PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-					if (mapResult == NULL) {
-						return NULL;
-					}
-
-					if (mapResult != Py_None) {
-						if (PyTuple_Check(mapResult)) {
-							for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-								outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-							}
-							Py_DECREF(mapResult);
-						}
-						else {
-							outObjects.push_back(mapResult);
-						}
-					}
-					else {
-						Py_DECREF(mapResult);
-					}
-					Py_DECREF(currentItem1);
-					Py_DECREF(currentItem3);
-				}
-			}
-			else {
-				PyTuple_SET_ITEM(argTuple, 2, arg2);
-
-				for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-					PyObject* currentItem = glmArray_get(self, i);
-
-					// Abusing the SET_ITEM macro for increased performance
-					PyTuple_SET_ITEM(argTuple, 0, currentItem);
-
-					PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-					if (mapResult == NULL) {
-						return NULL;
-					}
-
-					if (mapResult != Py_None) {
-						if (PyTuple_Check(mapResult)) {
-							for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-								outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-							}
-							Py_DECREF(mapResult);
-						}
-						else {
-							outObjects.push_back(mapResult);
-						}
-					}
-					else {
-						Py_DECREF(mapResult);
-					}
-					Py_DECREF(currentItem);
-				}
-			}
-		}
-
-
-		// Setting the items of the abused tuple to NULL to avoid memory corruption when DECREF is called
-		PyTuple_SET_ITEM(argTuple, 0, NULL);
-		PyTuple_SET_ITEM(argTuple, 1, NULL);
-		PyTuple_SET_ITEM(argTuple, 2, NULL);
-
-		Py_DECREF(argTuple);
-
-		const size_t outObjectsSize = outObjects.size();
-
-		if (outObjectsSize) {
-			PyObject* firstOutObject = outObjects[0];
-			if (PyLong_CheckExact(firstOutObject) || PyFloat_CheckExact(firstOutObject) || PyBool_Check(firstOutObject)) {
-				// for number values
-				if (requested_ctypes_type == NULL) {
-					requested_ctypes_type = glmArray_getCtype(self, NULL);
-				}
-				PyObject* fromNumbersArgs = PyTuple_New(outObjectsSize + 1);
-				PyTuple_SET_ITEM(fromNumbersArgs, 0, requested_ctypes_type);
-
-				for (size_t i = 0; i < outObjectsSize; i++) {
-					PyTuple_SET_ITEM(fromNumbersArgs, i + 1, outObjects[i]);
-				}
-
-				PyObject* out = glmArray_from_numbers(NULL, fromNumbersArgs);
-				Py_DECREF(fromNumbersArgs);
-				if (out == NULL) {
-					PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
-					return NULL;
-				}
-				return out;
-			}
-			// for other values
-			PyObject* args = PyTuple_New(outObjectsSize);
-			for (size_t i = 0; i < outObjectsSize; i++) {
-				PyTuple_SET_ITEM(args, i, outObjects[i]);
-			}
-			glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-			int initResult = glmArray_init_storage(outArray, args, NULL);
-			Py_DECREF(args);
-			if (initResult == 0) {
-				return (PyObject*)outArray;
-			}
-			PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
-			return NULL;
-		}
-		// for empty results
-		glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-		outArray->dtSize = self->dtSize;
-		outArray->format = self->format;
-		outArray->glmType = self->glmType;
-		outArray->itemSize = self->itemSize;
-		outArray->shape[0] = self->shape[0];
-		outArray->shape[1] = self->shape[1];
-		outArray->subtype = self->subtype;
-		return (PyObject*)outArray;
-	}
-	PyErr_SetString(PyExc_TypeError, "Invalid argument type(s) for 'map_ternary()'. Expected a function and two other objects.");
-	return NULL;
-}
-
-static PyObject* glmArray_map_varargs(glmArray* self, PyObject* args, PyObject* requested_ctypes_type) {
-	Py_ssize_t argsSize = PyTuple_GET_SIZE(args);
-
-	PyObject* func = PyTuple_GET_ITEM(args, 0);
-
-	std::vector<PyObject*> outObjects{};
-
-	PyObject* argTuple = PyTuple_New(argsSize);
-
-	if (PyCallable_Check(func)) {
-
-		std::vector<Py_ssize_t> arrayArgumentIndices{};
-
-		for (Py_ssize_t i = 1; i < argsSize; i++) {
-			PyObject* currentItem = PyTuple_GET_ITEM(args, i);
-			if (PyObject_TypeCheck(currentItem, &glmArrayType)) {
-				if (((glmArray*)currentItem)->itemCount != self->itemCount) {
-					PyErr_SetString(PyExc_ValueError, "Invalid argument value for 'map_varargs()'. One of the supplied arrays doesn't have the same item count as this one.");
-					return NULL;
-				}
-				arrayArgumentIndices.push_back(i);
-			}
-			else {
-				PyTuple_SET_ITEM(argTuple, i, currentItem);
-			}
-		}
-
-		for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-			PyObject* currentItemSelf = glmArray_get(self, i);
-
-			// Abusing the SET_ITEM macro for increased performance
-			PyTuple_SET_ITEM(argTuple, 0, currentItemSelf);
-
-			for (Py_ssize_t arrayArgumentIndex : arrayArgumentIndices) {
-				glmArray* currentArray = (glmArray*)PyTuple_GET_ITEM(args, arrayArgumentIndex);
-
-				PyObject* currentArrayItem = glmArray_get(currentArray, i);
-
-				PyTuple_SET_ITEM(argTuple, arrayArgumentIndex, currentArrayItem);
-			}
-
-			PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-			if (mapResult == NULL) {
-				return NULL;
-			}
-
-			if (mapResult != Py_None) {
-				if (PyTuple_Check(mapResult)) {
-					for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-						outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-					}
-					Py_DECREF(mapResult);
-				}
-				else {
-					outObjects.push_back(mapResult);
-				}
-			}
-			else {
-				Py_DECREF(mapResult);
-			}
-			Py_DECREF(currentItemSelf);
-
-			for (Py_ssize_t arrayArgumentIndex : arrayArgumentIndices) {
-				Py_DECREF(PyTuple_GET_ITEM(argTuple, arrayArgumentIndex));
-			}
-		}
-
-		// Setting the items of the abused tuple to NULL to avoid memory corruption when DECREF is called
-
-		for (Py_ssize_t i = 0; i < argsSize; i++) {
-			PyTuple_SET_ITEM(argTuple, i, NULL);
-		}
-
-		Py_DECREF(argTuple);
-
-		const size_t outObjectsSize = outObjects.size();
-
-		if (outObjectsSize) {
-			PyObject* firstOutObject = outObjects[0];
-			if (PyLong_CheckExact(firstOutObject) || PyFloat_CheckExact(firstOutObject) || PyBool_Check(firstOutObject)) {
-				// for number values
-				if (requested_ctypes_type == NULL) {
-					requested_ctypes_type = glmArray_getCtype(self, NULL);
-				}
-				PyObject* fromNumbersArgs = PyTuple_New(outObjectsSize + 1);
-				PyTuple_SET_ITEM(fromNumbersArgs, 0, requested_ctypes_type);
-
-				for (size_t i = 0; i < outObjectsSize; i++) {
-					PyTuple_SET_ITEM(fromNumbersArgs, i + 1, outObjects[i]);
-				}
-
-				PyObject* out = glmArray_from_numbers(NULL, fromNumbersArgs);
-				Py_DECREF(fromNumbersArgs);
-				if (out == NULL) {
-					PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
-					return NULL;
-				}
-				return out;
-			}
-			// for other values
-			PyObject* args = PyTuple_New(outObjectsSize);
-			for (size_t i = 0; i < outObjectsSize; i++) {
-				PyTuple_SET_ITEM(args, i, outObjects[i]);
-			}
-			glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-			int initResult = glmArray_init_storage(outArray, args, NULL);
-			Py_DECREF(args);
-			if (initResult == 0) {
-				return (PyObject*)outArray;
-			}
-			PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
-			return NULL;
-		}
-		// for empty results
-		glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-		outArray->dtSize = self->dtSize;
-		outArray->format = self->format;
-		outArray->glmType = self->glmType;
-		outArray->itemSize = self->itemSize;
-		outArray->shape[0] = self->shape[0];
-		outArray->shape[1] = self->shape[1];
-		outArray->subtype = self->subtype;
-		return (PyObject*)outArray;
-	}
-	PyGLM_TYPEERROR_O("Invalid argument type for map_varargs(). Expected callable, got ", func);
-	return NULL;
-}
-
-
 
 static PyObject* glmArray_map(glmArray* self, PyObject* args, PyObject* kwargs) {
-	PyObject* requested_ctypes_type = NULL;
-
-	if (kwargs != NULL && PyDict_Size(kwargs) != 0) {
-		PyGLM_ASSERT(PyDict_Size(kwargs) == 1, "Invalid keyword arguments for map()");
-
-		requested_ctypes_type = PyDict_GetItemString(kwargs, "ctype");
-
-		PyGLM_ASSERT(requested_ctypes_type != NULL, "Invalid keyword argument for map()");
-
-		PyGLM_ASSERT(PyType_Check(requested_ctypes_type) && PyGLM_Ctypes_CheckType(requested_ctypes_type), "Invalid argument value for 'ctype'. Expected a ctypes data type.");
+	PyGLMOwnedRef options;
+	PyObject* ctype = NULL;
+	if (kwargs != NULL) {
+		options.reset(PyDict_Copy(kwargs));
+		if (!options) return NULL;
+		if (PyDict_Size(options.get()) != 0) {
+			PyGLM_ASSERT(PyDict_Size(options.get()) == 1, "Invalid keyword arguments for map()");
+			ctype = PyDict_GetItemString(options.get(), "ctype");
+			PyGLM_ASSERT(ctype != NULL, "Invalid keyword argument for map()");
+			PyGLM_ASSERT(PyType_Check(ctype) && PyGLM_Ctypes_CheckType(ctype), "Invalid argument value for 'ctype'. Expected a ctypes data type.");
+		}
 	}
 
-	Py_ssize_t argsSize = PyTuple_GET_SIZE(args);
-
-	switch (argsSize) {
-	case 0:
+	const Py_ssize_t nargs = PyTuple_GET_SIZE(args);
+	if (nargs == 0) {
 		PyErr_SetString(PyExc_TypeError, "Invalid argument count for map(). Expected one or more arguments, got 0");
 		return NULL;
-	case 1:
-		break;
-	case 2:
-		return glmArray_map_binary(self, PyTuple_GET_ITEM(args, 0), PyTuple_GET_ITEM(args, 1), requested_ctypes_type);
-	case 3:
-		return glmArray_map_ternary(self, PyTuple_GET_ITEM(args, 0), PyTuple_GET_ITEM(args, 1), PyTuple_GET_ITEM(args, 2), requested_ctypes_type);
-	default:
-		return glmArray_map_varargs(self, args, requested_ctypes_type);
+	}
+	PyObject* func = PyTuple_GET_ITEM(args, 0);
+	if (!PyCallable_Check(func)) {
+		const char* message = nargs == 2 ? "Invalid argument type for map_binary(). Expected callable, got " :
+			nargs == 3 ? "Invalid argument type for map_ternary(). Expected callable, got " :
+			nargs > 3 ? "Invalid argument type for map_varargs(). Expected callable, got " :
+			"Invalid argument type for map(). Expected callable, got ";
+		PyGLM_TYPEERROR_O(message, func);
+		return NULL;
 	}
 
-	PyObject* func = PyTuple_GET_ITEM(args, 0);
-
-	std::vector<PyObject*> outObjects{};
-
-	PyObject* argTuple = PyTuple_New(1);
-
-	if (PyCallable_Check(func)) {
-		for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-			PyObject* currentItem = glmArray_get(self, i);
-
-			// Abusing the SET_ITEM macro for increased performance
-			PyTuple_SET_ITEM(argTuple, 0, currentItem);
-
-			PyObject* mapResult = PyObject_CallObject(func, argTuple);
-
-			if (mapResult == NULL) {
-				return NULL;
-			}
-
-			if (mapResult != Py_None) {
-				if (PyTuple_Check(mapResult)) {
-					for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(mapResult); i++) {
-						outObjects.push_back(PyGLM_INCREF(PyTuple_GET_ITEM(mapResult, i)));
-					}
-					Py_DECREF(mapResult);
-				}
-				else {
-					outObjects.push_back(mapResult);
-				}
-			}
-			else {
-				Py_DECREF(mapResult);
-			}
-			Py_DECREF(currentItem);
-		}
-
-		// Setting the first argument of the abused tuple to NULL to avoid memory corruption when DECREF is called
-		PyTuple_SET_ITEM(argTuple, 0, NULL);
-
-		Py_DECREF(argTuple);
-
-		const size_t outObjectsSize = outObjects.size();
-
-		if (outObjectsSize) {
-			PyObject* firstOutObject = outObjects[0];
-			if (PyLong_CheckExact(firstOutObject) || PyFloat_CheckExact(firstOutObject) || PyBool_Check(firstOutObject)) {
-				// for number values
-				if (requested_ctypes_type == NULL) {
-					requested_ctypes_type = glmArray_getCtype(self, NULL);
-				}
-				PyObject* fromNumbersArgs = PyTuple_New(outObjectsSize + 1);
-				PyTuple_SET_ITEM(fromNumbersArgs, 0, requested_ctypes_type);
-
-				for (size_t i = 0; i < outObjectsSize; i++) {
-					PyTuple_SET_ITEM(fromNumbersArgs, i + 1, outObjects[i]);
-				}
-
-				PyObject* out = glmArray_from_numbers(NULL, fromNumbersArgs);
-				Py_DECREF(fromNumbersArgs);
-				if (out == NULL) {
-					PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
-					return NULL;
-				}
-				return out;
-			}
-			// for other values
-			PyObject* args = PyTuple_New(outObjectsSize);
-			for (size_t i = 0; i < outObjectsSize; i++) {
-				PyTuple_SET_ITEM(args, i, outObjects[i]);
-			}
-			glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-			int initResult = glmArray_init_storage(outArray, args, NULL);
-			Py_DECREF(args);
-			if (initResult == 0) {
-				return (PyObject*)outArray;
-			}
-			PyErr_SetString(PyExc_ValueError, "Failed to construct the array from the mapped values. They're probably not of the same type!");
+	const Py_ssize_t initial_count = glmArray_len(self);
+	for (Py_ssize_t i = 1; i < nargs; ++i) {
+		PyObject* arg = PyTuple_GET_ITEM(args, i);
+		if (PyObject_TypeCheck(arg, &glmArrayType) && glmArray_len(reinterpret_cast<glmArray*>(arg)) != initial_count) {
+			const char* message = nargs == 2 ? "Invalid argument value for 'map_binary()'. The supplied array doesn't have the same item count as this one." :
+				nargs == 3 ? "Invalid argument value for 'map_ternary()'. One of the supplied arrays doesn't have the same item count as this one." :
+				"Invalid argument value for 'map_varargs()'. One of the supplied arrays doesn't have the same item count as this one.";
+			PyErr_SetString(PyExc_ValueError, message);
 			return NULL;
 		}
-		// for empty results
-		glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
-		outArray->dtSize = self->dtSize;
-		outArray->format = self->format;
-		outArray->glmType = self->glmType;
-		outArray->itemSize = self->itemSize;
-		outArray->shape[0] = self->shape[0];
-		outArray->shape[1] = self->shape[1];
-		outArray->subtype = self->subtype;
-		return (PyObject*)outArray;
-	}
-	PyGLM_TYPEERROR_O("Invalid argument type for map(). Expected callable, got ", func);
-	return NULL;
-}
-
-static int compare(PyObject* func, PyObject* funcArgs, long& cmp) {
-	PyObject* comparisonResult = PyObject_CallObject(func, funcArgs);
-	if (comparisonResult == NULL) {
-		PyTuple_SET_ITEM(funcArgs, 0, NULL);
-		PyTuple_SET_ITEM(funcArgs, 1, NULL);
-		Py_DECREF(funcArgs);
-		return -1;
-	}
-	if (!PyLong_Check(comparisonResult)) {
-		PyGLM_TYPEERROR_O("The ordering function returned an invalid argument of type ", comparisonResult);
-		Py_DECREF(comparisonResult);
-		PyTuple_SET_ITEM(funcArgs, 0, NULL);
-		PyTuple_SET_ITEM(funcArgs, 1, NULL);
-		Py_DECREF(funcArgs);
-		return -1;
 	}
 
-	cmp = PyLong_AS_LONG(comparisonResult);
-	Py_DECREF(comparisonResult);
-
-	return 0;
-}
-
-static int insertionSort(std::vector<PyObject*>& in, PyObject* func) {
-	const Py_ssize_t inSize = in.size();
-
-	PyObject* x, * y;
-
-	PyObject* funcArgs = PyTuple_New(2);
-
-	int i, j;
-	long cmp;
-	for (i = 1; i < inSize; i++)
-	{
-		x = in[i];
-		j = i - 1;
-
-		PyTuple_SET_ITEM(funcArgs, 0, x);
-
-		while (j >= 0)
-		{
-			y = in[j];
-			PyTuple_SET_ITEM(funcArgs, 1, y);
-
-			if (compare(func, funcArgs, cmp) < 0) {
-				return -1;
-			}
-			if (cmp < 0) {
-				in[j + 1] = in[j];
-				j--;
-			}
-			else {
-				break;
+	PyGLMOwnedRef elements(PyList_New(0));
+	if (!elements) return NULL;
+	for (Py_ssize_t index = 0;; ++index) {
+		glmArrayItem item;
+		if (!glmArray_snapshot_item(self, index, item)) break;
+		PyGLMOwnedRef call_args(PyTuple_New(nargs));
+		if (!call_args) return NULL;
+		PyObject* element = glmArray_pack_item(item);
+		if (element == NULL) return NULL;
+		PyTuple_SET_ITEM(call_args.get(), 0, element);
+		for (Py_ssize_t i = 1; i < nargs; ++i) {
+			PyObject* arg = PyTuple_GET_ITEM(args, i);
+			PyObject* value = PyObject_TypeCheck(arg, &glmArrayType) ?
+				glmArray_get(reinterpret_cast<glmArray*>(arg), index) : PyGLM_INCREF(arg);
+			if (value == NULL) return NULL;
+			PyTuple_SET_ITEM(call_args.get(), i, value);
+		}
+		// Callables can retain their argument tuple. Fill a new tuple for
+		// every call and leave it alone once it has been published.
+		PyGLMOwnedRef result(PyObject_CallObject(func, call_args.get()));
+		if (!result) return NULL;
+		if (PyTuple_Check(result.get())) {
+			for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(result.get()); ++i) {
+				if (PyList_Append(elements.get(), PyTuple_GET_ITEM(result.get(), i)) < 0) return NULL;
 			}
 		}
-		in[j + 1] = x;
+		else if (result.get() != Py_None && PyList_Append(elements.get(), result.get()) < 0) {
+			return NULL;
+		}
 	}
 
-	PyTuple_SET_ITEM(funcArgs, 0, NULL);
-	PyTuple_SET_ITEM(funcArgs, 1, NULL);
-	Py_DECREF(funcArgs);
-
-	return 0;
+	return glmArray_from_callback_results(self, elements.get(), ctype, false,
+		"Failed to construct the array from the mapped values. They're probably not of the same type!");
 }
 
-
-static inline void qs_swap(std::vector<PyObject*>& in, int i, int j) {
-	if (i != j) {
-		PyObject* t = in[i];
-		in[i] = in[j];
-		in[j] = t;
+static bool glmArray_compare(PyObject* func, PyObject* lhs, PyObject* rhs, long& result) {
+	PyGLMOwnedRef comparison(PyObject_CallFunctionObjArgs(func, lhs, rhs, NULL));
+	if (!comparison) return false;
+	if (!PyLong_Check(comparison.get())) {
+		PyGLM_TYPEERROR_O("The ordering function returned an invalid argument of type ", comparison.get());
+		return false;
 	}
+	result = PyLong_AsLong(comparison.get());
+	return result != -1 || !PyErr_Occurred();
 }
 
-static int iquickSort(std::vector<PyObject*>& in, PyObject* func) {
-	const size_t inSize = in.size();
-
-	int l = 0;
-	int h = static_cast<int>(inSize) - 1;
-
-	if (inSize <= 1) {
-		return 0;
-	}
-
-	int* stack = reinterpret_cast<int*>(PyMem_Malloc(inSize * sizeof(int)));
-
-	if (stack == NULL) {
-		PyErr_SetString(PyExc_MemoryError, "Out of memory");
-		return -1;
-	}
-
-	int top = 0;
-
-	stack[top] = l;
-	stack[++top] = h;
-
-	int p, i, pivot;
-	long cmp;
-	PyObject* x, *y;
-
-	PyObject* funcArgs = PyTuple_New(2);
-
-	while (top >= 0) {
-		h = stack[top--];
-		l = stack[top--];
-
-		pivot = (h + l) / 2;
-
-		qs_swap(in, pivot, h);
-
-		y = in[h];
-
-		i = l;
-
-		PyTuple_SET_ITEM(funcArgs, 1, y);
-
-		for (int j = l; j < h; j++) {
-			x = in[j];
-			PyTuple_SET_ITEM(funcArgs, 0, x);
-
-			if (compare(func, funcArgs, cmp) < 0) {
-				PyMem_Free(stack);
-				return -1;
-			}
-
-			if (cmp < 0) {
-				qs_swap(in, i++, j);
-			}
+static bool glmArray_insertion_sort(std::vector<PyObject*>& elements, PyObject* func) {
+	const Py_ssize_t size = elements.size();
+	for (Py_ssize_t i = 1; i < size; ++i) {
+		PyObject* element = elements[i];
+		Py_ssize_t j = i;
+		while (j > 0) {
+			long comparison;
+			if (!glmArray_compare(func, element, elements[j - 1], comparison)) return false;
+			if (comparison >= 0) break;
+			elements[j] = elements[j - 1];
+			--j;
 		}
-
-		p = i;
-		qs_swap(in, p, h);
-
-		if (p - 1 > l) {
-			stack[++top] = l;
-			stack[++top] = p - 1;
-		}
-
-		if (p + 1 < h) {
-			stack[++top] = p + 1;
-			stack[++top] = h;
-		}
+		elements[j] = element;
 	}
-
-	PyTuple_SET_ITEM(funcArgs, 0, NULL);
-	PyTuple_SET_ITEM(funcArgs, 1, NULL);
-	Py_DECREF(funcArgs);
-
-	PyMem_Free(stack);
-
-	return 0;
+	return true;
 }
 
-static Py_ssize_t getSortedElementCount(std::vector<PyObject*>& in, PyObject* func) {
-	const size_t inSize = in.size();
-
-	Py_ssize_t sortedCount = 0;
-
-	PyObject* funcArgs = PyTuple_New(2);
-
-	long cmp;
-
-	for (size_t i = 0; i < inSize - 1; i++) {
-		PyTuple_SET_ITEM(funcArgs, 0, in[i]);
-		PyTuple_SET_ITEM(funcArgs, 1, in[i + 1]);
-
-		if (compare(func, funcArgs, cmp) < 0) {
-			return -1;
+static bool glmArray_quick_sort(std::vector<PyObject*>& elements, PyObject* func) {
+	// Entries are pairs of inclusive bounds for disjoint subranges, each
+	// at least two elements long. There can be at most size total bounds.
+	const Py_ssize_t size = elements.size();
+	std::vector<Py_ssize_t> stack(size);
+	Py_ssize_t top = 0;
+	stack[top++] = 0;
+	stack[top++] = size - 1;
+	while (top > 0) {
+		const Py_ssize_t last = stack[--top];
+		const Py_ssize_t first = stack[--top];
+		std::swap(elements[first + (last - first) / 2], elements[last]);
+		PyObject* pivot = elements[last];
+		Py_ssize_t position = first;
+		for (Py_ssize_t i = first; i < last; ++i) {
+			long comparison;
+			if (!glmArray_compare(func, elements[i], pivot, comparison)) return false;
+			if (comparison < 0) std::swap(elements[position++], elements[i]);
 		}
-
-		if (cmp <= 0) {
-			sortedCount++;
+		std::swap(elements[position], elements[last]);
+		if (position - 1 > first) {
+			stack[top++] = first;
+			stack[top++] = position - 1;
+		}
+		if (position + 1 < last) {
+			stack[top++] = position + 1;
+			stack[top++] = last;
 		}
 	}
-
-	PyTuple_SET_ITEM(funcArgs, 0, NULL);
-	PyTuple_SET_ITEM(funcArgs, 1, NULL);
-	Py_DECREF(funcArgs);
-
-	return sortedCount;
+	return true;
 }
 
 static PyObject* glmArray_sort(glmArray* self, PyObject* func) {
-	if (PyCallable_Check(func)) {
-		std::vector<PyObject*> inObjects{};
+	if (!PyCallable_Check(func)) {
+		PyGLM_TYPEERROR_O("Invalid argument type for sort(). Expected callable, got ", func);
+		return NULL;
+	}
 
-		for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-			PyObject* tmp = glmArray_get(self, i);
-			if (tmp == NULL) {
-				for (size_t i = 0; i < inObjects.size(); i++) {
-					Py_DECREF(inObjects[i]);
-				}
+	PyGLMOwnedRef snapshot(glmArray_snapshot_array(self));
+	if (!snapshot) return NULL;
+	auto* sorted = reinterpret_cast<glmArray*>(snapshot.get());
+	const Py_ssize_t count = sorted->itemCount;
+	if (count == 0) Py_RETURN_NONE;
+	PyGLMOwnedRef objects(glmArray_to_tuple(sorted, NULL));
+	if (!objects) return NULL;
+
+	try {
+		// The tuple owns the elements even if a comparator fails midway
+		// through moving their pointers.
+		std::vector<PyObject*> elements(count);
+		for (Py_ssize_t i = 0; i < count; ++i) elements[i] = PyTuple_GET_ITEM(objects.get(), i);
+
+		Py_ssize_t ordered = 0;
+		for (Py_ssize_t i = 1; i < count; ++i) {
+			long comparison;
+			if (!glmArray_compare(func, elements[i - 1], elements[i], comparison)) return NULL;
+			if (comparison <= 0) ++ordered;
+		}
+
+		const Py_ssize_t unordered = count - 1 - ordered;
+		if (unordered > 0) {
+			if (ordered == 0) {
+				std::reverse(elements.begin(), elements.end());
+			}
+			else if (std::min(ordered, unordered) <= 100) {
+				if (ordered < unordered) std::reverse(elements.begin(), elements.end());
+				if (!glmArray_insertion_sort(elements, func)) return NULL;
+			}
+			else if (!glmArray_quick_sort(elements, func)) {
 				return NULL;
 			}
-			inObjects.push_back(tmp);
 		}
 
-		Py_ssize_t sortedCount = getSortedElementCount(inObjects, func);
-
-		Py_ssize_t toBeSortedCount = (self->itemCount - 1) - sortedCount;
-
-		if (sortedCount == -1) {
-			for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-				Py_DECREF(inObjects[i]);
-			}
-			return NULL;
+		sorted->readonly = false;
+		for (Py_ssize_t i = 0; i < count; ++i) {
+			if (glmArray_set(sorted, i, elements[i]) < 0) return NULL;
 		}
-
-		if (toBeSortedCount == 0) {
-			// already sorted
-		}
-		else if (sortedCount == 0) {
-			std::reverse(inObjects.begin(), inObjects.end());
-		}
-		else {
-			if (std::min(sortedCount, toBeSortedCount) <= 100) { // little to sort. Use insertion sort
-				if (sortedCount < toBeSortedCount) { // reverse if fewer sorted than to be sorted
-					std::reverse(inObjects.begin(), inObjects.end());
-				}
-				if (insertionSort(inObjects, func) == -1) {
-					for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-						Py_DECREF(inObjects[i]);
-					}
-					return NULL;
-				}
-			}
-			
-			else { // otherwise, use quicksort
-				if (iquickSort(inObjects, func) == -1) {
-					for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-						Py_DECREF(inObjects[i]);
-					}
-					return NULL;
-				}
-			}
-		}
-
-		for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-			glmArray_set(self, i, inObjects[i]);
-			Py_DECREF(inObjects[i]);
-		}
-
-		Py_RETURN_NONE;
 	}
-	PyGLM_TYPEERROR_O("Invalid argument type for sort(). Expected callable, got ", func);
-	return NULL;
+	catch (const std::bad_alloc&) {
+		return PyErr_NoMemory();
+	}
+
+	const PyGLMLock layout(self->lock);
+	if (self->readonly) {
+		PyErr_SetString(PyExc_TypeError, "This array is read-only.");
+		return NULL;
+	}
+	if (self->itemCount != count || self->subtype != sorted->subtype || self->nBytes != sorted->nBytes) {
+		PyErr_SetString(PyExc_ValueError, "Array layout changed during sort().");
+		return NULL;
+	}
+	const PyGLMObjectLock values(self->values_owner());
+	memcpy(self->data, sorted->data, sorted->nBytes);
+	Py_RETURN_NONE;
 }
 
 template<typename T>
@@ -7124,7 +6383,7 @@ static PyObject* glmArray_neg_T(glmArray* arr) {
 
 static PyObject* glmArray_neg(glmArray* arr) {
 	const glmArrayPin pin(arr);
-	const PyGLMLock guard(arr->values_lock());
+	const PyGLMObjectLock guard(arr->values_owner());
 	switch (arr->format) {
 	case get_format_specifier<float>() :
 		return glmArray_neg_T<float>(arr);
@@ -7206,7 +6465,7 @@ static PyObject* glmArray_abs_T(glmArray* arr) {
 
 static PyObject* glmArray_abs(glmArray* arr) {
 	const glmArrayPin pin(arr);
-	const PyGLMLock guard(arr->values_lock());
+	const PyGLMObjectLock guard(arr->values_owner());
 	switch (arr->format) {
 	case get_format_specifier<float>() :
 		return glmArray_abs_T<float>(arr);
@@ -7268,7 +6527,7 @@ static PyObject* glmArray_inv_T(glmArray* arr) {
 
 static PyObject* glmArray_inv(glmArray* arr) {
 	const glmArrayPin pin(arr);
-	const PyGLMLock guard(arr->values_lock());
+	const PyGLMObjectLock guard(arr->values_owner());
 	switch (arr->format) {
 	case get_format_specifier<int64>() :
 		return glmArray_inv_T<int64>(arr);

@@ -1435,11 +1435,22 @@ matsq_div(PyObject *obj1, PyObject *obj2)
 			for (int r = 0; r < R; r++) {
 				if (PyGLM_snapshot((mat<C, R, T>*)obj2)[c][r] == 0) {
 					PyGLM_ZERO_DIVISION_ERROR_T(T);
+					if (PyErr_Occurred()) return NULL;
 				}
 			}
 		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_mat<C, R, T>(scalar / PyGLM_snapshot((mat<C, R, T>*)obj2));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((mat<C, R, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559) {
+			for (int c = 0; c < C; ++c) {
+				if (!glm::all(glm::vec<R, bool>(divisor[c]))) {
+					PyGLM_ZERO_DIVISION_ERROR;
+					return NULL;
+				}
+			}
+		}
+		return pack_mat<C, R, T>(scalar / divisor);
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<R, T>() | get_mat_PTI_info<C, R, T>()));
@@ -1448,6 +1459,7 @@ matsq_div(PyObject *obj1, PyObject *obj2)
 			for (int r = 0; r < R; r++) {
 				if (PyGLM_snapshot((mat<C, R, T>*)obj2)[c][r] == 0) {
 					PyGLM_ZERO_DIVISION_ERROR_T(T);
+					if (PyErr_Occurred()) return NULL;
 				}
 			}
 		}
@@ -1491,8 +1503,9 @@ matsq_div(PyObject *obj1, PyObject *obj2)
 
 		for (int c = 0; c < C; c++) {
 			for (int r = 0; r < R; r++) {
-				if (PyGLM_snapshot((mat<C, R, T>*)obj2)[c][r] == 0) {
+				if (o2[c][r] == 0) {
 					PyGLM_ZERO_DIVISION_ERROR_T(T);
+					if (PyErr_Occurred()) return NULL;
 				}
 			}
 		}
@@ -1511,11 +1524,22 @@ mat_div(PyObject *obj1, PyObject *obj2)
 			for (int r = 0; r < R; r++) {
 				if (PyGLM_snapshot((mat<C, R, T>*)obj2)[c][r] == 0) {
 					PyGLM_ZERO_DIVISION_ERROR_T(T);
+					if (PyErr_Occurred()) return NULL;
 				}
 			}
 		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_mat(scalar / PyGLM_snapshot((mat<C, R, T>*)obj2));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((mat<C, R, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559) {
+			for (int c = 0; c < C; ++c) {
+				if (!glm::all(glm::vec<R, bool>(divisor[c]))) {
+					PyGLM_ZERO_DIVISION_ERROR;
+					return NULL;
+				}
+			}
+		}
+		return pack_mat(scalar / divisor);
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_mat_PTI_info<C, R, T>()));
@@ -1668,20 +1692,12 @@ template<int C, int R, typename T>
 static PyObject*
 mat_imatmul(mat<C, R, T>* self, PyObject* obj)
 {
-	mat<C, R, T>* temp = (mat<C, R, T>*)mat_matmul((PyObject*)self, obj);
+	PyGLMOwnedRef result(mat_matmul((PyObject*)self, obj));
+	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
+	if (!PyObject_TypeCheck(result.get(), (PyGLM_MAT_TYPE<C, R, T>()))) Py_RETURN_NOTIMPLEMENTED;
 
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	if (!PyGLM_Mat_Check(C, R, T, temp)) {
-		Py_DECREF(temp);
-		Py_RETURN_NOTIMPLEMENTED;
-	}
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	PyGLM_store_value(self, PyGLM_snapshot(reinterpret_cast<mat<C, R, T>*>(result.get())));
+	return PyGLM_INCREF((PyObject*)self);
 }
 
 

@@ -307,7 +307,7 @@ sizeof_(PyObject*, PyObject* arg) {
 			PyErr_SetString(PyExc_ValueError, "The array class doesn't have a general size. Use an instance instead.");
 			return NULL;
 		}
-		return PyLong_FromSsize_t(((glmArray*)arg)->nBytes);
+		return glmArray_size_field<&glmArray::nBytes>(reinterpret_cast<glmArray*>(arg), NULL);
 	}
 
 	PyGLM_TYPEERROR_O("sizeof() requires the argument to be a glm type, not ", arg);
@@ -357,8 +357,44 @@ value_ptr_(PyObject*, PyObject* arg) {
 
 template<typename T, typename Make>
 static PyObject* pack_from_ctypes_pointer(PyObject* arg, Make make) {
+	// Use the original exporter when this pointer came from value_ptr().
+	// Reading the instance dict avoids invoking a ctypes subclass's hooks.
+	PyGLMOwnedRef attributes(PyObject_GenericGetDict(arg, NULL));
+	if (!attributes && !PyErr_ExceptionMatches(PyExc_AttributeError)) return NULL;
+	PyGLMOwnedRef backing;
+	if (attributes) {
+#if PY_VERSION_HEX >= 0x030d0000
+		PyObject* ref = NULL;
+		if (PyDict_GetItemStringRef(attributes.get(), "_pyglm_buffer", &ref) < 0) return NULL;
+		backing.reset(ref);
+#else
+		PyObject* ref = PyDict_GetItemString(attributes.get(), "_pyglm_buffer");
+		Py_XINCREF(ref);
+		backing.reset(ref);
+#endif
+	}
+	else {
+		PyErr_Clear();
+	}
+
 	const auto* data = static_cast<T*>(PyGLM_VoidP_FromCtypesP(arg));
-	return data ? pack(make(data)) : NULL;
+	if (data == NULL) return NULL;
+	if (!backing || !PyMemoryView_Check(backing.get())) return pack(make(data));
+
+	Py_buffer view;
+	if (PyObject_GetBuffer(backing.get(), &view, PyBUF_RECORDS_RO) < 0) return NULL;
+	const PyGLMBufferRelease release{view};
+	// A ctypes pointer can be redirected after it is created.
+	if (view.buf != data) return pack(make(data));
+	if (view.len < static_cast<Py_ssize_t>(sizeof(decltype(make(data))))) {
+		PyErr_SetString(PyExc_ValueError, "The pointer's backing buffer is too small for the requested value.");
+		return NULL;
+	}
+	const auto value = [&] {
+		const PyGLMObjectLock lock(PyGLM_buffer_owner(view.obj));
+		return make(data);
+	}();
+	return pack(value);
 }
 
 #define PyGLM_MAKE_FROM_POINTER(NAME, T, arg) \

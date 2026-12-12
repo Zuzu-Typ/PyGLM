@@ -685,11 +685,18 @@ static PyObject *
 vec_div(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(PyGLM_snapshot((vec<L, T>*)obj2)))) {
+		if (!glm::all(glm::vec<L, bool>(PyGLM_snapshot((vec<L, T>*)obj2)))) {
 			PyGLM_ZERO_DIVISION_ERROR_T(T);
+			if (PyErr_Occurred()) return NULL;
 		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_vec<L, T>(scalar / PyGLM_snapshot((vec<L, T>*)obj2));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((vec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(scalar / divisor);
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -818,11 +825,18 @@ static PyObject *
 vec_mod(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(PyGLM_snapshot((vec<L, T>*)obj2)))) {
+		if (!glm::all(glm::vec<L, bool>(PyGLM_snapshot((vec<L, T>*)obj2)))) {
 			PyGLM_ZERO_DIVISION_ERROR_T(T);
+			if (PyErr_Occurred()) return NULL;
 		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_vec<L, T>(vec_mod_f(glm::vec<L, T>(scalar), PyGLM_snapshot((vec<L, T>*)obj2)));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((vec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(vec_mod_f(glm::vec<L, T>(scalar), divisor));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -863,11 +877,18 @@ static PyObject *
 vec_floordiv(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(PyGLM_snapshot((vec<L, T>*)obj2)))) {
+		if (!glm::all(glm::vec<L, bool>(PyGLM_snapshot((vec<L, T>*)obj2)))) {
 			PyGLM_ZERO_DIVISION_ERROR_T(T);
+			if (PyErr_Occurred()) return NULL;
 		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_vec<L, T>(floor(scalar / PyGLM_snapshot((vec<L, T>*)obj2)));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((vec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(floor(scalar / divisor));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -1339,20 +1360,18 @@ template<int L, typename T>
 static PyObject*
 vec_imatmul(vec<L, T>* self, PyObject* obj)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_matmul((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	if (!PyGLM_Vec_Check(L, T, temp)) {
-		Py_DECREF(temp);
+	PyGLMOwnedRef result(vec_matmul((PyObject*)self, obj));
+	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
+	if (Py_TYPE(result.get()) == PyGLM_MVEC_TYPE<L, T>()) {
+		PyGLM_store_value(self, PyGLM_snapshot(reinterpret_cast<mvec<L, T>*>(result.get())));
+	}
+	else if (PyObject_TypeCheck(result.get(), (PyGLM_VEC_TYPE<L, T>()))) {
+		PyGLM_store_value(self, PyGLM_snapshot(reinterpret_cast<vec<L, T>*>(result.get())));
+	}
+	else {
 		Py_RETURN_NOTIMPLEMENTED;
 	}
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_INCREF((PyObject*)self);
 }
 
 template<int L, typename T>

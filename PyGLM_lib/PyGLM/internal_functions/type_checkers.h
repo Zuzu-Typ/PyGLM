@@ -574,6 +574,26 @@ struct PyGLMBufferRelease {
 	}
 };
 
+// The active buffer export keeps its PyGLM owner and storage alive. A view
+// of a column also prevents it from rebinding to a different owner.
+static PyObject* PyGLM_buffer_owner(PyObject* exporter) {
+	while (exporter != NULL && PyMemoryView_Check(exporter)) {
+		exporter = PyMemoryView_GET_BASE(exporter);
+	}
+	if (exporter == NULL) return NULL;
+	if (PyObject_TypeCheck(exporter, &glmArrayType)) {
+		return reinterpret_cast<glmArray*>(exporter)->values_owner();
+	}
+
+	auto* buffer = Py_TYPE(exporter)->tp_as_buffer;
+	if (buffer != NULL && buffer->bf_releasebuffer == mvec_releasebuffer) {
+		auto* view = reinterpret_cast<mvec_helper*>(exporter);
+		const PyGLMLock binding(view->lock);
+		return view->master;
+	}
+	return exporter;
+}
+
 struct PyGLMTypeInfo {
 	int info	= 0;
 	// Tuple and list conversions write GLM values directly into this storage.
@@ -1294,6 +1314,7 @@ struct PyGLMTypeInfo {
 			}
 			else {
 				allocate(view.len);
+				const PyGLMObjectLock lock(PyGLM_buffer_owner(view.obj));
 				if (PyBuffer_ToContiguous(data, &view, view.len, 'F') < 0) {
 					PyErr_Clear();
 					setInfo(0);

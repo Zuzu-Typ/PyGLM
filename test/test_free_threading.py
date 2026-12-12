@@ -789,6 +789,9 @@ def test_native_values_and_column_aliases_with_concurrent_writes():
 
         unit = glm.dvec4(1)
         possible = {first.to_tuple(), second.to_tuple()}
+        full_buffer = memoryview(source)
+        column_buffer = memoryview(column)
+        pointer = glm.value_ptr(source)
         hashes = {hash(first), hash(second)}
         representations = {repr(first), repr(second)}
         bytes_ = {first.to_bytes(), second.to_bytes()}
@@ -815,6 +818,8 @@ def test_native_values_and_column_aliases_with_concurrent_writes():
                 assert repr(source) in representations
                 assert source.to_bytes() in bytes_
                 assert hash(source) in hashes
+                assert glm.dot(full_buffer, unit) in (4, 12)
+                assert glm.make_vec4(pointer).to_tuple() in possible
 
                 assert glm.transpose(matrix).to_tuple() in transposes
                 assert column.to_tuple() in possible
@@ -822,6 +827,8 @@ def test_native_values_and_column_aliases_with_concurrent_writes():
                 assert glm.dot(column, unit) in (4, 12)
                 assert alias.to_bytes() in bytes_
                 assert glm.array(column)[0].to_tuple() in possible
+                assert glm.dot(column_buffer, unit) in (4, 12)
+                assert glm.array(column_buffer).to_tuple() in possible
 
         with ThreadPoolExecutor(max_workers=3) as pool:
             writer = pool.submit(write)
@@ -903,3 +910,201 @@ def test_array_scalar_conversion_uses_a_snapshot_on_reentry():
 
     assert (source * ReentrantNumber()).to_tuple() == (4, 6)
     assert source.to_tuple() == (100, 3)
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_component_and_state_conversion_can_read_and_write_the_same_buffer():
+    run_in_fresh_interpreter(
+        """
+        import sys
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        value = glm.dvec2(1)
+        source = memoryview(value)
+        alias = glm.array.as_reference(source)
+        other = glm.array(glm.float64, 10, 20)
+
+        class Number:
+            def __float__(self):
+                assert alias[0] == value.x
+                assert (alias + other)[0] == value.x + 10
+                assert (alias + alias)[0] == value.x * 2
+                assert glm.dot(source, glm.dvec2(1)) == value.x + value.y
+                alias[1] = 5
+                return float(alias[0] + 1)
+
+        type(value).x.__set__(value, Number())
+        assert value.to_tuple() == (2, 5)
+        value.__setstate__((Number(), 9))
+        assert value.to_tuple() == (3, 9)
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_rebinding_a_column_view_preserves_readers_and_pinned_buffers():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        first, second = glm.dvec4(1), glm.dvec4(3)
+        column = glm.dmvec4(first)
+        control = glm.dvec4(1)
+        stop = Event()
+        start = Barrier(2)
+
+        def write():
+            start.wait(timeout=10)
+            while not stop.is_set():
+                for change in (lambda: column.__init__(first),
+                               lambda: column.__setstate__(second.to_tuple())):
+                    try:
+                        change()
+                    except BufferError:
+                        pass
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(write)
+            try:
+                start.wait(timeout=10)
+                for _ in range(1200):
+                    assert glm.dot(column, control) in (4, 12)
+                    assert column.to_tuple() in (first.to_tuple(), second.to_tuple())
+                    with memoryview(column) as buffer:
+                        before = buffer.tobytes()
+                        assert before in (first.to_bytes(), second.to_bytes())
+                        assert before == buffer.tobytes()
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_glm_output_arguments_and_aliases_with_concurrent_reads():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        exponent = glm.ivec4(2)
+        whole = glm.dvec4(2)
+        high = glm.uvec4(1)
+        low = glm.uvec4(2**32 - 2)
+        scale = glm.dvec3(1)
+        orientation = glm.dquat()
+        translation = glm.dvec3()
+        skew = glm.dvec3()
+        perspective = glm.dvec4()
+        model = glm.dmat4(1)
+        scaled_model = glm.dmat4(2)
+        scaled_model[3, 3] = 1
+
+        small, large = glm.dvec4(2.5), glm.dvec4(8.5)
+        a, b = glm.uvec4(2**32 - 1), glm.uvec4(2)
+        start = Barrier(3)
+        stop = Event()
+
+        def write():
+            start.wait(timeout=10)
+            while not stop.is_set():
+                for number, matrix in ((small, model), (large, scaled_model)):
+                    glm.frexp(number, exponent)
+                    glm.modf(number, whole)
+                    glm.umulExtended(a, b, high, low)
+                    assert glm.decompose(matrix, scale, orientation, translation, skew, perspective)
+
+        def read():
+            start.wait(timeout=10)
+            # Reverse two shared output arguments to exercise lock ordering.
+            for i in range(800):
+                assert exponent.to_tuple() in ((2,) * 4, (4,) * 4)
+                assert whole.to_tuple() in ((2,) * 4, (8,) * 4)
+                assert scale.to_tuple() in ((1,) * 3, (2,) * 3)
+                assert orientation.to_tuple() == (1, 0, 0, 0)
+                assert high.to_tuple() in ((1,) * 4, (2**32 - 2,) * 4)
+                pair = (high, low) if i % 2 else (low, high)
+                glm.umulExtended(a, b, *pair)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            writer = pool.submit(write)
+            readers = [pool.submit(read) for _ in range(2)]
+            try:
+                for reader in readers:
+                    reader.result()
+            finally:
+                stop.set()
+            writer.result()
+
+        # The same object is a legal destination for both outputs.
+        glm.umulExtended(a, b, high, high)
+        assert high.to_tuple() == (2**32 - 2,) * 4
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_array_callbacks_allow_concurrent_storage_replacement():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        for method in ("map", "filter", "reduce", "sort"):
+            source = glm.array(glm.int32, 3, 1, 2)
+            entered = Barrier(2)
+            replaced = Barrier(2)
+            calls = []
+
+            def callback(*args):
+                calls.append(args)
+                if len(calls) == 1:
+                    entered.wait(timeout=10)
+                    replaced.wait(timeout=10)
+                if method == "reduce":
+                    return args[0] + args[1]
+                if method == "sort":
+                    return glm.cmp(*args)
+                return args[0]
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                operation = pool.submit(getattr(source, method), callback)
+                entered.wait(timeout=10)
+                source.__init__(glm.int32, 20)
+                replaced.wait(timeout=10)
+                if method == "sort":
+                    try:
+                        operation.result()
+                    except ValueError as error:
+                        assert "layout changed" in str(error)
+                    else:
+                        raise AssertionError("sort overwrote an array after it changed layout")
+                elif method == "reduce":
+                    assert operation.result() == 6
+                    assert calls == [(3, 1), (4, 2)]
+                else:
+                    assert operation.result().to_tuple() == (3,)
+                    assert calls == [(3,)]
+                assert source.to_tuple() == (20,)
+        """,
+        "-X", "gil=0",
+    )

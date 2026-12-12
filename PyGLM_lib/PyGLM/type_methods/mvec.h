@@ -206,11 +206,14 @@ static PyObject *
 mvec_div(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(PyGLM_snapshot((mvec<L, T>*)obj2)))) {
-			PyGLM_ZERO_DIVISION_ERROR_T(T);
-		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_vec<L, T>(scalar / PyGLM_snapshot((mvec<L, T>*)obj2));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((mvec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(scalar / divisor);
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -294,11 +297,14 @@ static PyObject *
 mvec_mod(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(PyGLM_snapshot((mvec<L, T>*)obj2)))) {
-			PyGLM_ZERO_DIVISION_ERROR_T(T);
-		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_vec<L, T>(glm::mod(glm::vec<L, T>(scalar), PyGLM_snapshot((mvec<L, T>*)obj2)));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((mvec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(glm::mod(glm::vec<L, T>(scalar), divisor));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -339,11 +345,14 @@ static PyObject *
 mvec_floordiv(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(PyGLM_snapshot((mvec<L, T>*)obj2)))) {
-			PyGLM_ZERO_DIVISION_ERROR_T(T);
-		}
 		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
-		return pack_vec<L, T>(floor(scalar / PyGLM_snapshot((mvec<L, T>*)obj2)));
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((mvec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(floor(scalar / divisor));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));

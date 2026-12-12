@@ -329,11 +329,11 @@ struct glmArray {
 	PyObject* backing_view;
 	Py_ssize_t exports;
 	PyGLMMutex lock;
-	PyGLMMutex data_lock;
-	PyGLMMutex* shared_data_lock;
+	// A borrowed pointer kept alive by the underlying buffer export.
+	PyObject* shared_owner;
 
-	PyGLMMutex& values_lock() {
-		return shared_data_lock ? *shared_data_lock : data_lock;
+	PyObject* values_owner() {
+		return shared_owner != NULL ? shared_owner : reinterpret_cast<PyObject*>(this);
 	}
 
 	const int getShape() {
