@@ -835,24 +835,23 @@ return PyGLM_PyObject_FromNumber<T>(glmArray_load_item<T>(item));
 
 #define GLM_ARRAY_GET_IF_IS_QUA(T) return pack(glmArray_load_item<glm::qua<T>>(item));
 
-static PyObject* glmArray_get(glmArray* self, Py_ssize_t index) {
-	glmArrayItem item;
-	{
-		const PyGLMLock guard(self->lock);
-		if (index >= self->itemCount || index < -self->itemCount) {
-			PyErr_SetString(PyExc_IndexError, "index out of range");
-			return NULL;
-		}
-		if (index < 0) {
-			index += self->itemCount;
-		}
-		item.glm_type = self->glmType;
-		item.format = self->format;
-		memcpy(item.shape, self->shape, sizeof(item.shape));
-		const PyGLMLock values_guard(self->values_lock());
-		memcpy(item.data, static_cast<const char*>(self->data) + index * self->itemSize, self->itemSize);
+static bool glmArray_snapshot_item(glmArray* self, Py_ssize_t index, glmArrayItem& item) {
+	const PyGLMLock guard(self->lock);
+	if (index >= self->itemCount || index < -self->itemCount) {
+		return false;
 	}
+	if (index < 0) {
+		index += self->itemCount;
+	}
+	item.glm_type = self->glmType;
+	item.format = self->format;
+	memcpy(item.shape, self->shape, sizeof(item.shape));
+	const PyGLMLock values_guard(self->values_lock());
+	memcpy(item.data, static_cast<const char*>(self->data) + index * self->itemSize, self->itemSize);
+	return true;
+}
 
+static PyObject* glmArray_pack_item(const glmArrayItem& item) {
 	if (item.glm_type == PyGLM_TYPE_VEC) {
 		switch (item.format) {
 		case 'f':
@@ -934,6 +933,15 @@ static PyObject* glmArray_get(glmArray* self, Py_ssize_t index) {
 		}
 	}
 	return NULL;
+}
+
+static PyObject* glmArray_get(glmArray* self, Py_ssize_t index) {
+	glmArrayItem item;
+	if (!glmArray_snapshot_item(self, index, item)) {
+		PyErr_SetString(PyExc_IndexError, "index out of range");
+		return NULL;
+	}
+	return glmArray_pack_item(item);
 }
 
 struct glmArrayBufferInfo {
@@ -1893,19 +1901,20 @@ glmArray_mp_ass_subscript(glmArray* self, PyObject* key, PyObject* value) {
 
 static int 
 glmArray_contains(glmArray* self, PyObject* value) {
-	for (Py_ssize_t i = 0; i < self->itemCount; i++) {
-		PyObject* itemAtIndex = glmArray_get(self, i);
-		int cmp = PyObject_RichCompareBool(itemAtIndex, value, Py_EQ);
-		if (cmp == 1) {
-			Py_DECREF(itemAtIndex);
-			return 1;
+	for (Py_ssize_t i = 0; ; ++i) {
+		glmArrayItem item;
+		if (!glmArray_snapshot_item(self, i, item)) {
+			return 0;
 		}
-		else if (cmp == -1)
+		const PyGLMOwnedRef current(glmArray_pack_item(item));
+		if (!current) {
 			return -1;
-
-		Py_DECREF(itemAtIndex);
+		}
+		const int comparison = PyObject_RichCompareBool(current.get(), value, Py_EQ);
+		if (comparison != 0) {
+			return comparison;
+		}
 	}
-	return 0;
 }
 
 static void 
@@ -3145,14 +3154,26 @@ glmArrayIter_dealloc(glmArrayIter* rgstate) {
 
 static PyObject* 
 glmArrayIter_next(glmArrayIter* rgstate) {
-	Py_ssize_t index;
-	auto* sequence = PyGLM_next_iterator_source(rgstate, index, glmArray_len);
-	if (sequence == NULL) {
+	glmArrayItem item;
+	glmArray* exhausted = NULL;
+	{
+		const PyGLMLock guard(rgstate->lock);
+		if (rgstate->sequence == NULL) {
+			return NULL;
+		}
+		if (glmArray_snapshot_item(rgstate->sequence, rgstate->seq_index, item)) {
+			++rgstate->seq_index;
+		}
+		else {
+			exhausted = rgstate->sequence;
+			rgstate->sequence = NULL;
+		}
+	}
+	if (exhausted != NULL) {
+		Py_DECREF(exhausted);
 		return NULL;
 	}
-	PyObject* item = glmArray_get(sequence, index);
-	Py_DECREF(sequence);
-	return item;
+	return glmArray_pack_item(item);
 }
 
 

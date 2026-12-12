@@ -422,6 +422,46 @@ def test_array_arithmetic_survives_concurrent_layout_replacement():
 
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_array_iteration_and_membership_while_storage_shrinks():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        longer = glm.array(glm.int32, 1).repeat(128)
+        shorter = glm.array(glm.int32, 9)
+        source = glm.array(longer)
+        start = Barrier(2)
+        stop = Event()
+
+        def resize():
+            start.wait(timeout=5)
+            while not stop.is_set():
+                source.__init__(shorter)
+                source.__init__(longer)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(resize)
+            try:
+                start.wait(timeout=5)
+                for _ in range(750):
+                    items = list(source)
+                    assert 1 <= len(items) <= len(longer)
+                    assert all(item in (1, 9) for item in items)
+                    assert -1 not in source
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
 def test_exports_pin_array_and_column_storage_across_threads():
     run_in_fresh_interpreter(
         """
