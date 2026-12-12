@@ -40,6 +40,13 @@ except ImportError:
  ```  
   
 **Attention: Using ``` import glm ``` will be deprecated in PyGLM 3\.0\.**  
+
+#### Free\-threaded CPython
+
+PyGLM can run with the GIL disabled on free\-threaded CPython\.
+Synchronize raw access through `memoryview`, NumPy views, and ctypes pointers with concurrent PyGLM access to the same storage\.
+Use a shared lock when a sequence of operations needs to see a consistent set of values\.
+
 ### Using PyGLM  
 PyGLM's syntax is very similar to the original GLM's syntax\.  
 The module ``` glm ``` contains all of PyGLM's types and functions\.  

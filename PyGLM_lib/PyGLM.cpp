@@ -806,6 +806,11 @@ extern "C" {
 			PyModule_AddStringConstant(module_glm, "__version__", PyGLM_VERSION) < 0) {
 			return NULL;
 		}
+#ifdef Py_GIL_DISABLED
+		if (PyUnstable_Module_SetGIL(module_glm, Py_MOD_GIL_NOT_USED) < 0) {
+			return NULL;
+		}
+#endif
 		return module.release();
 	}
 }
@@ -815,4 +820,4 @@ extern "C" {
 #pragma GCC diagnostic pop
 #elif GLM_COMPILER & GLM_COMPILER_CLANG
 #pragma clang diagnostic pop
-#endif 
+#endif

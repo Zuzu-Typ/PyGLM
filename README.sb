@@ -38,6 +38,13 @@ except ImportError:
 \ code\
 
 \b \Attention: Using \code \import glm\ code\ will be deprecated in PyGLM 3.0.\ b\
+
+\h4 \Free-threaded CPython\ h4\
+
+PyGLM can run with the GIL disabled on free-threaded CPython.
+Synchronize raw access through \code \memoryview\ code\, NumPy views, and ctypes pointers with concurrent PyGLM access to the same storage.
+Use a shared lock when a sequence of operations needs to see a consistent set of values.
+
 \h3 \Using PyGLM\ h3\
 PyGLM's syntax is very similar to the original GLM's syntax.
 The module \code \glm\ code\ contains all of PyGLM's types and functions.

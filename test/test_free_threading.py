@@ -144,6 +144,29 @@ def run_in_fresh_interpreter(source, *options):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+@pytest.mark.parametrize("import_statement", ["from pyglm import glm", "import glm"])
+def test_import_leaves_the_gil_disabled_by_default(import_statement):
+    run_in_fresh_interpreter(
+        f"""
+        import sys
+
+        assert not sys._is_gil_enabled()
+        {import_statement}
+        assert not sys._is_gil_enabled(), "Importing PyGLM enabled the GIL"
+        assert glm.dot(glm.vec2(1, 2), glm.vec2(3, 4)) == 11
+        """,
+        "-E",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_pyglm_respects_the_interpreters_gil_setting():
+    if "gil" not in sys._xoptions:
+        pytest.skip("requires a GIL setting on the Python command line")
+    assert sys._is_gil_enabled() == (sys._xoptions["gil"] == "1")
+
+
 @pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")
 def test_import_and_numeric_formatting_preserve_the_callers_locale():
     run_in_fresh_interpreter(
