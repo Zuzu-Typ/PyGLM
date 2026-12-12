@@ -313,8 +313,18 @@ static T PyGLM_Number_FromPyObject(PyObject* value) {
 }
 
 template<typename T>
-static bool PyGLM_read_ctypes_scalar(PyObject* scalar, T& result) {
-	PyGLMOwnedRef value(PyObject_GetAttrString(scalar, "value"));
+static bool PyGLM_read_ctypes_scalar(PyObject* scalar, T& result, PyTypeObject* scalarType = NULL) {
+	PyGLMOwnedRef value;
+	if (scalarType != NULL && Py_TYPE(scalar) != scalarType) {
+		// Read the stored value even if a subclass overrides the value property.
+		PyObject* base = (PyObject*)scalarType;
+		const PyGLMOwnedRef descriptor(PyObject_GetAttrString(base, "value"));
+		if (!descriptor) return false;
+		value.reset(PyObject_CallMethod(descriptor.get(), "__get__", "OO", scalar, base));
+	}
+	else {
+		value.reset(PyObject_GetAttrString(scalar, "value"));
+	}
 	if (!value) {
 		return false;
 	}

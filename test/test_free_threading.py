@@ -173,6 +173,7 @@ def test_shared_iterators_and_rng_with_gil_disabled():
         """
         from concurrent.futures import ThreadPoolExecutor
         import sys
+        from threading import Barrier
 
         from pyglm import glm
 
@@ -195,10 +196,26 @@ def test_shared_iterators_and_rng_with_gil_disabled():
                     assert sorted(item for part in parts for item in part.result()) == expected
                     assert next(iterator, None) is None
 
-            glm.setSeed(312)
-            expected = sorted(draw(i) for i in range(512))
-            glm.setSeed(312)
-            assert sorted(pool.map(draw, range(512))) == expected
+            if sys.platform == "win32":
+                # The Windows C runtime has one random state per thread.
+                seeds = range(312, 316)
+                ready = Barrier(len(seeds))
+
+                def draw_seeded(seed):
+                    glm.setSeed(seed)
+                    return [draw(i) for i in range(128)]
+
+                def draw_on_worker(seed):
+                    ready.wait(timeout=10)
+                    return draw_seeded(seed)
+
+                expected = [draw_seeded(seed) for seed in seeds]
+                assert list(pool.map(draw_on_worker, seeds)) == expected
+            else:
+                glm.setSeed(312)
+                expected = sorted(draw(i) for i in range(512))
+                glm.setSeed(312)
+                assert sorted(pool.map(draw, range(512))) == expected
         """,
         "-X", "gil=0",
     )

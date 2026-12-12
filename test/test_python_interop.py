@@ -1,6 +1,7 @@
 """Python construction, mutation, and serialization of PyGLM values."""
 
 from array import array
+import ctypes
 import math
 import pickle
 from io import BytesIO
@@ -57,6 +58,24 @@ def test_matrix_column_view_shares_storage_and_keeps_matrix_alive(matrix, vector
     assert tuple(column) == (7, 8, 10)
 
 
+@pytest.mark.parametrize(
+    "value, scalar_type",
+    [
+        (glm.vec3(1), ctypes.c_float),
+        (glm.i16vec2(1), ctypes.c_int16),
+        (glm.bvec2(True), ctypes.c_bool),
+        (glm.dmat2(1), ctypes.c_double),
+        (glm.mat2(1)[0], ctypes.c_float),
+        (glm.dquat(1, 1, 1, 1), ctypes.c_double),
+    ],
+    ids=["float-vector", "int-vector", "bool-vector", "matrix", "column", "quaternion"],
+)
+def test_value_ptr_returns_a_pointer_to_the_underlying_scalar_type(value, scalar_type):
+    pointer = glm.value_ptr(value)
+    assert type(pointer) is ctypes.POINTER(scalar_type)
+    assert pointer[0] == 1
+
+
 @pytest.mark.parametrize("matrix, vector", [(glm.mat2x3, glm.vec2), (glm.dmat2x3, glm.dvec2)])
 def test_matrix_row_accessor_returns_values_and_replaces_only_the_requested_row(matrix, vector):
     m = matrix(1, 2, 3, 4, 5, 6)
@@ -95,6 +114,21 @@ def test_array_copy_and_reference_from_python_buffer(typecode, element_type):
     assert source.tolist() == [5, 7, 9]
     assert shared.to_tuple() == (5, 7, 9)
     assert copied.to_tuple() == (1, 2, 3)
+
+
+def test_array_assignment_reads_the_stored_value_of_ctypes_scalar_subclasses():
+    class Integer(ctypes.c_int32):
+        pass
+
+    class OverriddenValue(Integer):
+        @property
+        def value(self):
+            raise AssertionError("array assignment should read the stored integer")
+
+    values = glm.array(glm.int32, 1, 2)
+    values[0] = Integer(7)
+    values[1] = OverriddenValue(8)
+    assert values.to_tuple() == (7, 8)
 
 
 @pytest.mark.parametrize("matrix, dtype", [(glm.mat2x3, "float32"), (glm.dmat2x3, "float64")])

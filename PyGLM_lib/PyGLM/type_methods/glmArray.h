@@ -578,21 +578,23 @@ default:\
 glmArray_store_item(self, index, ((qua<T>*)value)->super_type);\
 return 0;
 
-#define GLM_ARRAY_SET_IF_IS_CTYPES(T) \
-if (Py_TYPE(value) == PyGLM_CTYPES_TYPE<T>()) {\
-	T converted; \
-	if (!PyGLM_read_ctypes_scalar(value, converted)) return -1; \
-	glmArray_store_item(self, index, converted); \
-	return 0; \
-}\
-if (PyGLM_Number_Check(value)) {\
-	const T converted = PyGLM_Number_FromPyObject<T>(value); \
-	if (PyErr_Occurred()) return -1; \
-	glmArray_store_item(self, index, converted); \
-	return 0; \
-}\
-PyGLM_TYPEERROR_O("invalid assignment type ", value); \
-return -1;
+#define GLM_ARRAY_SET_IF_IS_CTYPES(T) { \
+	PyTypeObject* scalarType = PyGLM_CTYPES_TYPE<T>(); \
+	if (scalarType != NULL && PyObject_TypeCheck(value, scalarType)) { \
+		T converted; \
+		if (!PyGLM_read_ctypes_scalar(value, converted, scalarType)) return -1; \
+		glmArray_store_item(self, index, converted); \
+		return 0; \
+	} \
+	if (PyGLM_Number_Check(value)) { \
+		const T converted = PyGLM_Number_FromPyObject<T>(value); \
+		if (PyErr_Occurred()) return -1; \
+		glmArray_store_item(self, index, converted); \
+		return 0; \
+	} \
+	PyGLM_TYPEERROR_O("invalid assignment type ", value); \
+	return -1; \
+}
 
 // All resize operations check the export count while holding the same lock
 // as buffer acquisition. Deletion compacts owned storage in this allocation.
