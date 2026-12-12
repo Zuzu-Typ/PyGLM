@@ -308,6 +308,69 @@ def test_bulk_array_reads_synchronize_with_aliases():
     )
 
 
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_quaternion_native_operations_synchronize_shared_values():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        from operator import iadd
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        shared = glm.dquat(0, 0, 0, 0)
+        increment = glm.dquat(1, 1, 1, 1)
+        ready = Barrier(4)
+
+        def add(_):
+            ready.wait(timeout=5)
+            for _ in range(1500):
+                assert iadd(shared, increment) is shared
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(add, range(4)))
+        assert shared.to_tuple() == (6000, 6000, 6000, 6000)
+        shared += shared
+        assert shared.to_tuple() == (12000, 12000, 12000, 12000)
+
+        # A component conversion can call back into the same quaternion.
+        class ReentrantNumber:
+            def __float__(self):
+                return shared.to_tuple()[0] + 1
+
+        shared.x = ReentrantNumber()
+        assert shared.x == 12001
+
+        first, second = (1, 2, 3, 4), (5, 6, 7, 8)
+        shared.__init__(*first)
+        ready = Barrier(2)
+        stop = Event()
+
+        def replace():
+            ready.wait(timeout=5)
+            while not stop.is_set():
+                shared.__init__(*second)
+                shared.__init__(*first)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(replace)
+            try:
+                ready.wait(timeout=5)
+                for _ in range(1000):
+                    assert shared.to_tuple() in (first, second)
+                    assert glm.dquat.from_bytes(shared.to_bytes()).to_tuple() in (first, second)
+                    assert glm.conjugate(shared).to_tuple() in ((1, -2, -3, -4), (5, -6, -7, -8))
+                    assert glm.array(shared)[0].to_tuple() in (first, second)
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
 @pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")
 def test_silence_uses_the_warning_id_in_the_message():
     run_in_fresh_interpreter(

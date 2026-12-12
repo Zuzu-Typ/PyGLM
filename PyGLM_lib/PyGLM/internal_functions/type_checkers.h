@@ -2510,7 +2510,7 @@ struct PyGLMArgument {
 
 #define PyGLM_Vec_PTI_GetN(N, L, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) pti ## N.source == PyGLM_VEC) ? ((vec<L,T>*)o)->super_type : (pti ## N.source == PyGLM_MVEC) ? *((mvec<L,T>*)o)->super_type : pti ## N.converted.getVec<L, T>())
 #define PyGLM_Mat_PTI_GetN(N, C, R, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) pti ## N.source == PTI) ? pti ## N.converted.getMat<C, R, T>() : ((mat<C, R, T>*)o)->super_type)
-#define PyGLM_Qua_PTI_GetN(N, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) pti ## N.source == PTI) ? pti ## N.converted.getQua<T>() : ((qua<T>*)o)->super_type)
+#define PyGLM_Qua_PTI_GetN(N, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) pti ## N.source == PTI) ? pti ## N.converted.getQua<T>() : PyGLM_snapshot((qua<T>*)o))
 
 #define PyGLM_Vec_Check PyGLM_Vec_CheckExact
 #define PyGLM_Vec_Check_IgnoreType PyGLM_Vec_CheckExact
@@ -2529,7 +2529,7 @@ struct PyGLMArgument {
 
 #define PyGLM_Vec_PTI_GetN(N, L, T, o) ((pti ## N.source == PyGLM_VEC) ? ((vec<L,T>*)o)->super_type : *((mvec<L,T>*)o)->super_type)
 #define PyGLM_Mat_PTI_GetN(N, C, R, T, o) (((mat<C, R, T>*)o)->super_type)
-#define PyGLM_Qua_PTI_GetN(N, T, o) (((qua<T>*)o)->super_type)
+#define PyGLM_Qua_PTI_GetN(N, T, o) PyGLM_snapshot((qua<T>*)o)
 
 #define PyGLM_Vec_Check(L, T, o) (PyObject_TypeCheck(o, UNBRACKET (PyGLM_VEC_TYPE<L, T>())) || Py_TYPE(o) == PyGLM_MVEC_TYPE<L, T>())
 #define PyGLM_Vec_Check_IgnoreType PyGLM_Vec_Check

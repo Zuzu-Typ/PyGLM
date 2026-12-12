@@ -6,6 +6,7 @@ import math
 import pickle
 from io import BytesIO
 from itertools import product
+from types import GetSetDescriptorType
 
 import pytest
 
@@ -74,6 +75,22 @@ def test_value_ptr_returns_a_pointer_to_the_underlying_scalar_type(value, scalar
     pointer = glm.value_ptr(value)
     assert type(pointer) is ctypes.POINTER(scalar_type)
     assert pointer[0] == 1
+
+
+@pytest.mark.parametrize("quaternion", [glm.quat, glm.dquat])
+def test_quaternion_component_descriptors_preserve_numeric_conversion(quaternion):
+    value = quaternion(1, 2, 3, 4)
+
+    class ReentrantNumber:
+        def __float__(self):
+            return value.w + 6
+
+    assert type(quaternion.x) is GetSetDescriptorType
+    quaternion.x.__set__(value, ReentrantNumber())
+    assert quaternion.x.__get__(value) == value.x == 7
+    assert value.to_tuple() == (1, 7, 3, 4)
+    with pytest.raises(TypeError):
+        del value.x
 
 
 @pytest.mark.parametrize("matrix, vector", [(glm.mat2x3, glm.vec2), (glm.dmat2x3, glm.dvec2)])

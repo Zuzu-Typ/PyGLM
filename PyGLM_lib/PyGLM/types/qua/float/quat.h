@@ -22,6 +22,7 @@ static PyMemberDef hfqua_members[] = {
 	{ (char*)"w", T_FLOAT, offsetof(UNBRACKET(qua<float>), super_type.w), 0, (char*)"quat.w" },
 	{ NULL }  /* Sentinel */
 };
+static auto hfqua_components = PyGLM_component_descriptors(hfqua_members);
 static PyBufferProcs hfquaBufferMethods = {
 	(getbufferproc)qua_getbuffer<float>,
 	(releasebufferproc)qua_releasebuffer,
@@ -148,8 +149,8 @@ static PyGLMTypeObject hfquaGLMType = {
 		(getiterfunc)qua_geniter<float>,                         /* tp_iter */
 		0,                         /* tp_iternext */
 		hfqua_methods,             /* tp_methods */
-		hfqua_members,             /* tp_members */
-		0,           			/* tp_getset */
+		0,                         /* tp_members */
+		hfqua_components.data(),   /* tp_getset */
 		0,                         /* tp_base */
 		0,                         /* tp_dict */
 		0,                         /* tp_descr_get */

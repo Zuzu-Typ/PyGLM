@@ -591,7 +591,7 @@ default:\
 	PyGLM_TYPEERROR_O("invalid assignment type ", value);\
 	return -1; \
 }\
-glmArray_store_item(self, index, ((qua<T>*)value)->super_type);\
+glmArray_store_item(self, index, PyGLM_snapshot((qua<T>*)value));\
 return 0;
 
 #define GLM_ARRAY_SET_IF_IS_CTYPES(T) { \
@@ -2627,7 +2627,10 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 			PyTypeObject* currentType = Py_TYPE(currentArg);
 			const char* elementData = NULL;
 			if (currentType == self->subtype) {
-				elementData = reinterpret_cast<PyGLMTypeObject*>(currentType)->getDataOf(currentArg);
+				const PyGLMObjectLock guard(currentArg);
+				const char* data = reinterpret_cast<PyGLMTypeObject*>(currentType)->getDataOf(currentArg);
+				memcpy(dataAsCharPtr + i * self->itemSize, data, self->itemSize);
+				continue;
 			}
 			else if (self->glmType == PyGLM_TYPE_VEC && PyGLM_PTI_GET_TYPE(currentArg) == PyGLM_T_MVEC) {
 				PyGLMTypeObject* columnType = reinterpret_cast<PyGLMTypeObject*>(currentType);
@@ -2968,6 +2971,7 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 				}
 				char* dataAsCharPtr = reinterpret_cast<char*>(self->data);
 				if (Py_TYPE(firstElement) == self->subtype) {
+					const PyGLMObjectLock guard(firstElement);
 					memcpy(dataAsCharPtr, pto->getDataOf(firstElement), self->itemSize);
 				}
 				else if (self->glmType == PyGLM_TYPE_VEC && (((PyGLMTypeObject*)(Py_TYPE(firstElement)))->PTI_info & (pto->PTI_info | PyGLM_T_MVEC)) == ((PyGLMTypeObject*)(Py_TYPE(firstElement)))->PTI_info) {
@@ -2980,6 +2984,7 @@ glmArray_init_storage(glmArray* self, PyObject* args, PyObject* kwds) {
 						break;
 					}
 					if (Py_TYPE(currentArg) == self->subtype) {
+						const PyGLMObjectLock guard(currentArg);
 						memcpy(dataAsCharPtr + (i * self->itemSize), pto->getDataOf(currentArg), self->itemSize);
 					}
 					else if (self->glmType == PyGLM_TYPE_VEC && (((PyGLMTypeObject*)(Py_TYPE(currentArg)))->PTI_info & (pto->PTI_info | PyGLM_T_MVEC)) == ((PyGLMTypeObject*)(Py_TYPE(currentArg)))->PTI_info) {
@@ -5875,14 +5880,14 @@ static PyObject* glmArray_mul(PyObject* obj1, PyObject* obj2) {
 					if (arr1->shape[0] == 3) {
 						if (arr1->format == 'f') {
 							auto vp = (glm::vec<3, float>*)(arr1->data);
-							auto qp = ((qua<float>*)obj2)->super_type;
+							auto qp = PyGLM_snapshot((qua<float>*)obj2);
 							auto outp = (glm::vec<3, float>*)(outArray->data);
 							glmArray_mul_Q(vp, qp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
 						}
 						if (arr1->format == 'd') {
 							auto vp = (glm::vec<3, double>*)(arr1->data);
-							auto qp = ((qua<double>*)obj2)->super_type;
+							auto qp = PyGLM_snapshot((qua<double>*)obj2);
 							auto outp = (glm::vec<3, double>*)(outArray->data);
 							glmArray_mul_Q(vp, qp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
@@ -5891,14 +5896,14 @@ static PyObject* glmArray_mul(PyObject* obj1, PyObject* obj2) {
 					else if (arr1->shape[0] == 4) {
 						if (arr1->format == 'f') {
 							auto vp = (glm::vec<4, float>*)(arr1->data);
-							auto qp = ((qua<float>*)obj2)->super_type;
+							auto qp = PyGLM_snapshot((qua<float>*)obj2);
 							auto outp = (glm::vec<4, float>*)(outArray->data);
 							glmArray_mul_Q(vp, qp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
 						}
 						if (arr1->format == 'd') {
 							auto vp = (glm::vec<4, double>*)(arr1->data);
-							auto qp = ((qua<double>*)obj2)->super_type;
+							auto qp = PyGLM_snapshot((qua<double>*)obj2);
 							auto outp = (glm::vec<4, double>*)(outArray->data);
 							glmArray_mul_Q(vp, qp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
@@ -5976,14 +5981,14 @@ static PyObject* glmArray_mul(PyObject* obj1, PyObject* obj2) {
 
 					if (arr1->format == 'f') {
 						auto vp = (glm::qua<float>*)(arr1->data);
-						auto qp = ((qua<float>*)obj2)->super_type;
+						auto qp = PyGLM_snapshot((qua<float>*)obj2);
 						auto outp = (glm::qua<float>*)(outArray->data);
 						glmArray_mul_Q(vp, qp, outp, outArray->itemCount);
 						return (PyObject*)outArray;
 					}
 					if (arr1->format == 'd') {
 						auto vp = (glm::qua<double>*)(arr1->data);
-						auto qp = ((qua<double>*)obj2)->super_type;
+						auto qp = PyGLM_snapshot((qua<double>*)obj2);
 						auto outp = (glm::qua<double>*)(outArray->data);
 						glmArray_mul_Q(vp, qp, outp, outArray->itemCount);
 						return (PyObject*)outArray;
@@ -6174,14 +6179,14 @@ static PyObject* glmArray_mul(PyObject* obj1, PyObject* obj2) {
 					if (arr2->shape[0] == 3) {
 						if (arr2->format == 'f') {
 							auto vp = (glm::vec<3, float>*)(arr2->data);
-							auto qp = ((qua<float>*)obj1)->super_type;
+							auto qp = PyGLM_snapshot((qua<float>*)obj1);
 							auto outp = (glm::vec<3, float>*)(outArray->data);
 							glmArray_rmul_Q(qp, vp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
 						}
 						if (arr2->format == 'd') {
 							auto vp = (glm::vec<3, double>*)(arr2->data);
-							auto qp = ((qua<double>*)obj1)->super_type;
+							auto qp = PyGLM_snapshot((qua<double>*)obj1);
 							auto outp = (glm::vec<3, double>*)(outArray->data);
 							glmArray_rmul_Q(qp, vp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
@@ -6190,14 +6195,14 @@ static PyObject* glmArray_mul(PyObject* obj1, PyObject* obj2) {
 					else if (arr2->shape[0] == 4) {
 						if (arr2->format == 'f') {
 							auto vp = (glm::vec<4, float>*)(arr2->data);
-							auto qp = ((qua<float>*)obj1)->super_type;
+							auto qp = PyGLM_snapshot((qua<float>*)obj1);
 							auto outp = (glm::vec<4, float>*)(outArray->data);
 							glmArray_rmul_Q(qp, vp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
 						}
 						if (arr2->format == 'd') {
 							auto vp = (glm::vec<4, double>*)(arr2->data);
-							auto qp = ((qua<double>*)obj1)->super_type;
+							auto qp = PyGLM_snapshot((qua<double>*)obj1);
 							auto outp = (glm::vec<4, double>*)(outArray->data);
 							glmArray_rmul_Q(qp, vp, outp, outArray->itemCount);
 							return (PyObject*)outArray;
@@ -6220,14 +6225,14 @@ static PyObject* glmArray_mul(PyObject* obj1, PyObject* obj2) {
 					}
 
 					if (pto->format == 'f') {
-						auto vp = ((qua<float>*)obj1)->super_type;
+						auto vp = PyGLM_snapshot((qua<float>*)obj1);
 						auto qp = (glm::qua<float>*)(arr2->data);
 						auto outp = (glm::qua<float>*)(outArray->data);
 						glmArray_mul_Q(vp, qp, outp, outArray->itemCount);
 						return (PyObject*)outArray;
 					}
 					if (pto->format == 'd') {
-						auto vp = ((qua<double>*)obj1)->super_type;
+						auto vp = PyGLM_snapshot((qua<double>*)obj1);
 						auto qp = (glm::qua<double>*)(arr2->data);
 						auto outp = (glm::qua<double>*)(outArray->data);
 						glmArray_mul_Q(vp, qp, outp, outArray->itemCount);

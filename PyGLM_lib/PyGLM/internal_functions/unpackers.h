@@ -61,7 +61,7 @@ static glm::mat<C, R, T> unpack_mat(PyObject* value) {
 template<typename T>
 static bool unpack_qua(PyObject* value, glm::qua<T>& out) {
 	if (PyObject_TypeCheck(value, (UNBRACKET(PyGLM_QUA_TYPE<T>())))) {
-		out = ((qua<T>*)value)->super_type;
+		out = PyGLM_snapshot((qua<T>*)value);
 		return true;
 	}
 #if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)

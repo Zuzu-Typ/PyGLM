@@ -13,6 +13,7 @@
 static PyObject*
 generic_to_bytes(PyObject* self, PyObject*) {
 	PyGLMTypeObject* pto = (PyGLMTypeObject*)self->ob_type;
+	const PyGLMObjectLock guard(self);
 	return PyBytes_FromStringAndSize(pto->getDataOf(self), pto->itemSize);
 }
 
