@@ -117,22 +117,22 @@ static PyMappingMethods glmArrayMapMethods = {
 	(objobjargproc)glmArray_mp_ass_subscript,	// mp_ass_subscript
 };
 static PyNumberMethods glmArrayNumMethods = {
-	(binaryfunc)glmArray_add, //nb_add
-	(binaryfunc)glmArray_sub,//(binaryfunc)matsq_sub<2, 2, float>, //nb_subtract
-	(binaryfunc)glmArray_mul,//(binaryfunc)mat_mul<2, 2, float>, //nb_multiply
-	(binaryfunc)glmArray_mod, //nb_remainder
+	glmArray_arithmetic_locked<binaryfunc, glmArray_add>, // nb_add
+	glmArray_arithmetic_locked<binaryfunc, glmArray_sub>, // nb_subtract
+	glmArray_arithmetic_locked<binaryfunc, glmArray_mul>, // nb_multiply
+	glmArray_arithmetic_locked<binaryfunc, glmArray_mod>, // nb_remainder
 	0, //nb_divmod
-	(ternaryfunc)glmArray_pow, //nb_power
+	glmArray_arithmetic_locked<ternaryfunc, glmArray_pow, PyObject*>, // nb_power
 	(unaryfunc)glmArray_neg,//(unaryfunc)mat_neg<2, 2, float>, //nb_negative
 	(unaryfunc)glmArray_pos,//(unaryfunc)mat_pos<2, 2, float>, //nb_positive
 	(unaryfunc)glmArray_abs, //nb_absolute
 	0, //nb_bool
 	(unaryfunc)glmArray_inv, //nb_invert
-	(binaryfunc)glmArray_lshift, //nb_lshift
-	(binaryfunc)glmArray_rshift, //nb_rshift
-	(binaryfunc)glmArray_and, //nb_and
-	(binaryfunc)glmArray_xor, //nb_xor
-	(binaryfunc)glmArray_or, //nb_or
+	glmArray_arithmetic_locked<binaryfunc, glmArray_lshift>, // nb_lshift
+	glmArray_arithmetic_locked<binaryfunc, glmArray_rshift>, // nb_rshift
+	glmArray_arithmetic_locked<binaryfunc, glmArray_and>, // nb_and
+	glmArray_arithmetic_locked<binaryfunc, glmArray_xor>, // nb_xor
+	glmArray_arithmetic_locked<binaryfunc, glmArray_or>, // nb_or
 	0, //nb_int
 	0, //nb_reserved
 	0, //nb_float
@@ -147,7 +147,7 @@ static PyNumberMethods glmArrayNumMethods = {
 	0, //nb_inplace_xor
 	0, //nb_inplace_or
 	0, //nb_floor_divide
-	(binaryfunc)glmArray_div,//(binaryfunc)matsq_div<2, 2, float>, //nb_true_divide
+	glmArray_arithmetic_locked<binaryfunc, glmArray_div>, // nb_true_divide
 	0, //nb_inplace_floor_divide
 	0,//(binaryfunc)matsq_idiv<2, 2, float>, //nb_inplace_true_divide
 	0, //nb_index

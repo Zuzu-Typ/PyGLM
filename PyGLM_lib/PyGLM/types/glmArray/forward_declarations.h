@@ -211,6 +211,9 @@ PyDoc_STRVAR(glmArray_sort_docstr,
 
 static PyObject* glmArray_sort(glmArray* self, PyObject* func);
 
+template<typename Operator, Operator operation, typename... ExtraArgs>
+static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, ExtraArgs... extra);
+
 static PyObject* glmArray_add(PyObject* obj1, PyObject* obj2);
 
 static PyObject* glmArray_sub(PyObject* obj1, PyObject* obj2);

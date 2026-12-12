@@ -26,6 +26,22 @@ public:
 	glmArrayPin& operator=(const glmArrayPin&) = delete;
 };
 
+template<typename Operator, Operator operation, typename... ExtraArgs>
+static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, ExtraArgs... extra) {
+#ifdef Py_GIL_DISABLED
+	// The array/array paths use native values exclusively. Mixed operands
+	// can invoke Python numeric conversion and need narrower lock scopes.
+	if (PyObject_TypeCheck(left, &glmArrayType) && PyObject_TypeCheck(right, &glmArrayType)) {
+		auto* lhs = reinterpret_cast<glmArray*>(left);
+		auto* rhs = reinterpret_cast<glmArray*>(right);
+		const PyGLMLockPair layout(lhs->lock, rhs->lock);
+		const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
+		return operation(left, right, extra...);
+	}
+#endif
+	return operation(left, right, extra...);
+}
+
 // Commit a fully prepared array in one step. The temporary then owns the old
 // storage and releases it after the lock is dropped.
 static int glmArray_replace_storage(glmArray* self, glmArray* replacement) {
@@ -1089,6 +1105,7 @@ glmArray_to_tuple(glmArray* self, PyObject*) {
 
 static PyObject* 
 glmArray_split_components(glmArray* self, PyObject*) {
+	const glmArrayPin pin(self);
 	if (self->glmType == PyGLM_TYPE_CTYPES) {
 		PyErr_SetString(PyExc_NotImplementedError, "split_components() is not defined for ctypes arrays");
 		return NULL;
@@ -1101,13 +1118,13 @@ glmArray_split_components(glmArray* self, PyObject*) {
 
 	const uint8 glmType = (self->glmType == PyGLM_TYPE_MAT) ? PyGLM_TYPE_VEC : PyGLM_TYPE_CTYPES;
 
-	PyObject* out = PyTuple_New(componentCount);
+	PyGLMOwnedRef out(PyTuple_New(componentCount));
+	if (!out) return NULL;
 	for (uint8 i = 0; i < componentCount; i++) {
 		glmArray* arr = (glmArray*)glmArrayType.tp_alloc(&glmArrayType, 0);
 
 		if (arr == NULL) {
 			PyErr_SetString(PyExc_MemoryError, "Out of memory");
-			Py_DECREF(out);
 			return NULL;
 		}
 
@@ -1129,21 +1146,24 @@ glmArray_split_components(glmArray* self, PyObject*) {
 		if (arr->data == NULL) {
 			PyErr_SetString(PyExc_MemoryError, "Out of memory");
 			Py_DECREF(arr);
-			Py_DECREF(out);
 			return NULL;
 		}
 
-		char* selfDataPtr = (char*)self->data + (i * arr->itemSize);
-		char* arrDataPtr = (char*)arr->data;
-		for (Py_ssize_t j = 0; j < self->itemCount; j++) {
-			memcpy(arrDataPtr, selfDataPtr, arr->itemSize);
-			selfDataPtr += self->itemSize;
-			arrDataPtr += arr->itemSize;
-		}
-
-		PyTuple_SET_ITEM(out, i, ((PyObject*)arr));
+		PyTuple_SET_ITEM(out.get(), i, (PyObject*)arr);
 	}
-	return out;
+
+	if (self->itemCount > 0) {
+		const PyGLMLock guard(self->values_lock());
+		for (uint8 i = 0; i < componentCount; i++) {
+			auto* arr = reinterpret_cast<glmArray*>(PyTuple_GET_ITEM(out.get(), i));
+			const char* source = static_cast<const char*>(self->data) + i * arr->itemSize;
+			char* dest = static_cast<char*>(arr->data);
+			for (Py_ssize_t j = 0; j < self->itemCount; j++) {
+				memcpy(dest + j * arr->itemSize, source + j * self->itemSize, arr->itemSize);
+			}
+		}
+	}
+	return out.release();
 }
 
 static PyObject* do_reduce(std::vector<PyObject*> objects, PyObject* callable) {
@@ -1685,13 +1705,10 @@ static PyObject* glmArray_concat(PyObject* obj1, PyObject* obj2) {
 		Py_DECREF(out);
 		return PyErr_NoMemory();
 	}
-	if (arr1->nBytes > 0) {
-		const PyGLMLock guard(arr1->values_lock());
-		memcpy(out->data, arr1->data, arr1->nBytes);
-	}
-	if (arr2->nBytes > 0) {
-		const PyGLMLock guard(arr2->values_lock());
-		memcpy(static_cast<char*>(out->data) + arr1->nBytes, arr2->data, arr2->nBytes);
+	{
+		const PyGLMLockPair guard(arr1->values_lock(), arr2->values_lock());
+		if (arr1->nBytes > 0) memcpy(out->data, arr1->data, arr1->nBytes);
+		if (arr2->nBytes > 0) memcpy(static_cast<char*>(out->data) + arr1->nBytes, arr2->data, arr2->nBytes);
 	}
 
 	return (PyObject*)out;
@@ -2274,6 +2291,8 @@ glmArray_repr_ctypes(glmArray* self) {
 
 static PyObject* 
 glmArray_str(glmArray* self) {
+	const glmArrayPin pin(self);
+	const PyGLMLock guard(self->values_lock());
 	switch (self->glmType) {
 	case PyGLM_TYPE_VEC:
 		switch (self->format) {
@@ -2357,6 +2376,8 @@ glmArray_str(glmArray* self) {
 }
 
 static PyObject* glmArray_repr(glmArray* self) {
+	const glmArrayPin pin(self);
+	const PyGLMLock guard(self->values_lock());
 	switch (self->glmType) {
 	case PyGLM_TYPE_VEC:
 		switch (self->format) {
@@ -2442,26 +2463,19 @@ static PyObject* glmArray_repr(glmArray* self) {
 
 static PyObject* 
 glmArray_richcompare(glmArray* self, PyObject* other, int comp_type) {
-	switch (comp_type) {
-	case Py_EQ:
-		if (PyObject_TypeCheck(other, &glmArrayType)) {
-			if (self->nBytes == ((glmArray*)other)->nBytes && memcmp(self->data, ((glmArray*)other)->data, self->nBytes) == 0) {
-				Py_RETURN_TRUE;
-			}
-			Py_RETURN_FALSE;
+	if (comp_type != Py_EQ && comp_type != Py_NE) Py_RETURN_NOTIMPLEMENTED;
+
+	bool equal = false;
+	if (PyObject_TypeCheck(other, &glmArrayType)) {
+		auto* right = reinterpret_cast<glmArray*>(other);
+		const glmArrayPin left_pin(self);
+		const glmArrayPin right_pin(right);
+		if (self->nBytes == right->nBytes) {
+			const PyGLMLockPair guard(self->values_lock(), right->values_lock());
+			equal = self->nBytes == 0 || memcmp(self->data, right->data, self->nBytes) == 0;
 		}
-		Py_RETURN_FALSE;
-	case Py_NE:
-		if (PyObject_TypeCheck(other, &glmArrayType)) {
-			if (self->nBytes == ((glmArray*)other)->nBytes && memcmp(self->data, ((glmArray*)other)->data, self->nBytes) == 0) {
-				Py_RETURN_FALSE;
-			}
-			Py_RETURN_TRUE;
-		}
-		Py_RETURN_TRUE;
-	default:
-		Py_RETURN_NOTIMPLEMENTED;
 	}
+	return PyBool_FromLong(comp_type == Py_EQ ? equal : !equal);
 }
 
 
@@ -3233,6 +3247,8 @@ array_hash_qua(glm::qua<T>* data, Py_ssize_t count) {
 
 static Py_hash_t
 array_hash(glmArray* self) {
+	const glmArrayPin pin(self);
+	const PyGLMLock guard(self->values_lock());
 	uint8& glmType = self->glmType;
 	PyTypeObject*& subtype = self->subtype;
 
@@ -7015,6 +7031,8 @@ static PyObject* glmArray_neg_T(glmArray* arr) {
 }
 
 static PyObject* glmArray_neg(glmArray* arr) {
+	const glmArrayPin pin(arr);
+	const PyGLMLock guard(arr->values_lock());
 	switch (arr->format) {
 	case get_format_specifier<float>() :
 		return glmArray_neg_T<float>(arr);
@@ -7095,6 +7113,8 @@ static PyObject* glmArray_abs_T(glmArray* arr) {
 }
 
 static PyObject* glmArray_abs(glmArray* arr) {
+	const glmArrayPin pin(arr);
+	const PyGLMLock guard(arr->values_lock());
 	switch (arr->format) {
 	case get_format_specifier<float>() :
 		return glmArray_abs_T<float>(arr);
@@ -7155,6 +7175,8 @@ static PyObject* glmArray_inv_T(glmArray* arr) {
 }
 
 static PyObject* glmArray_inv(glmArray* arr) {
+	const glmArrayPin pin(arr);
+	const PyGLMLock guard(arr->values_lock());
 	switch (arr->format) {
 	case get_format_specifier<int64>() :
 		return glmArray_inv_T<int64>(arr);

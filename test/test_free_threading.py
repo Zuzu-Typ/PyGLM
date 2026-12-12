@@ -258,6 +258,56 @@ def test_indexed_array_access_synchronizes_with_aliases():
     )
 
 
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_bulk_array_reads_synchronize_with_aliases():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        before, after = glm.dvec4(1), glm.dvec4(3)
+        source = glm.array(before)
+        alias = glm.array.as_reference(source)
+        possible_arrays = [glm.array(value) for value in (before, after)]
+        hashes = {hash(array) for array in possible_arrays}
+        reprs = {repr(array) for array in possible_arrays}
+        strings = {str(array) for array in possible_arrays}
+        ready = Barrier(2)
+        stop = Event()
+
+        def mutate():
+            ready.wait(timeout=5)
+            while not stop.is_set():
+                source[0] = after
+                alias[0] = before
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(mutate)
+            try:
+                ready.wait(timeout=5)
+                for _ in range(500):
+                    assert hash(alias) in hashes
+                    assert repr(alias) in reprs
+                    assert str(alias) in strings
+                    assert source == alias
+                    joined = source.concat(alias)
+                    assert joined[0] == joined[1]
+                    components = tuple(part[0] for part in alias.split_components())
+                    assert components in ((1, 1, 1, 1), (3, 3, 3, 3))
+                    assert tuple((source + alias)[0]) in ((2, 2, 2, 2), (6, 6, 6, 6))
+                    assert tuple((-alias)[0]) in ((-1, -1, -1, -1), (-3, -3, -3, -3))
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
 @pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")
 def test_silence_uses_the_warning_id_in_the_message():
     run_in_fresh_interpreter(
