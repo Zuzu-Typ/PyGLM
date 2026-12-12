@@ -26,17 +26,19 @@ public:
 	glmArrayPin& operator=(const glmArrayPin&) = delete;
 };
 
-template<typename Operator, Operator operation, typename... ExtraArgs>
+template<typename Operator, Operator operation, bool float_division_warning, typename... ExtraArgs>
 static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, ExtraArgs... extra) {
 #ifdef Py_GIL_DISABLED
-	// The array/array paths use native values exclusively. Mixed operands
-	// can invoke Python numeric conversion and need narrower lock scopes.
+	// Mixed operands can call Python numeric conversion. Floating-point
+	// division and remainder can also call Python through the warning hook.
 	if (PyObject_TypeCheck(left, &glmArrayType) && PyObject_TypeCheck(right, &glmArrayType)) {
 		auto* lhs = reinterpret_cast<glmArray*>(left);
 		auto* rhs = reinterpret_cast<glmArray*>(right);
 		const PyGLMLockPair layout(lhs->lock, rhs->lock);
-		const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
-		return operation(left, right, extra...);
+		if (!float_division_warning || (lhs->format != 'f' && lhs->format != 'd')) {
+			const PyGLMLockPair values(lhs->values_lock(), rhs->values_lock());
+			return operation(left, right, extra...);
+		}
 	}
 #endif
 	return operation(left, right, extra...);

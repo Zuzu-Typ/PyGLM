@@ -120,9 +120,9 @@ static PyNumberMethods glmArrayNumMethods = {
 	glmArray_arithmetic_locked<binaryfunc, glmArray_add>, // nb_add
 	glmArray_arithmetic_locked<binaryfunc, glmArray_sub>, // nb_subtract
 	glmArray_arithmetic_locked<binaryfunc, glmArray_mul>, // nb_multiply
-	glmArray_arithmetic_locked<binaryfunc, glmArray_mod>, // nb_remainder
+	glmArray_arithmetic_locked<binaryfunc, glmArray_mod, true>, // nb_remainder
 	0, //nb_divmod
-	glmArray_arithmetic_locked<ternaryfunc, glmArray_pow, PyObject*>, // nb_power
+	glmArray_arithmetic_locked<ternaryfunc, glmArray_pow, false, PyObject*>, // nb_power
 	(unaryfunc)glmArray_neg,//(unaryfunc)mat_neg<2, 2, float>, //nb_negative
 	(unaryfunc)glmArray_pos,//(unaryfunc)mat_pos<2, 2, float>, //nb_positive
 	(unaryfunc)glmArray_abs, //nb_absolute
@@ -147,7 +147,7 @@ static PyNumberMethods glmArrayNumMethods = {
 	0, //nb_inplace_xor
 	0, //nb_inplace_or
 	0, //nb_floor_divide
-	glmArray_arithmetic_locked<binaryfunc, glmArray_div>, // nb_true_divide
+	glmArray_arithmetic_locked<binaryfunc, glmArray_div, true>, // nb_true_divide
 	0, //nb_inplace_floor_divide
 	0,//(binaryfunc)matsq_idiv<2, 2, float>, //nb_inplace_true_divide
 	0, //nb_index

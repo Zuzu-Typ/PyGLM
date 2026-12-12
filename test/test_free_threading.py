@@ -382,6 +382,35 @@ def test_binary_array_operators_synchronize_with_alias_writes():
 
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_floating_array_warning_callback_can_reenter_arithmetic():
+    run_in_fresh_interpreter(
+        """
+        import sys
+        import warnings
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        numerator = glm.array(glm.float64, 4, 9)
+        denominator = glm.array(glm.float64, 0, 3)
+        emitted = []
+
+        def reenter(message, *_):
+            emitted.append(str(message))
+            assert (numerator + numerator).to_tuple() == (8, 18)
+
+        warnings.showwarning = reenter
+        warnings.simplefilter("always", UserWarning)
+        assert (numerator / denominator)[1] == 3
+        assert (numerator % denominator)[1] == 0
+        assert len(emitted) == 2
+        assert all("float division by zero" in message for message in emitted)
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
 def test_array_arithmetic_survives_concurrent_layout_replacement():
     run_in_fresh_interpreter(
         """
