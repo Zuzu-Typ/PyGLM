@@ -765,3 +765,141 @@ def test_concurrent_argument_conversion_with_gil_disabled():
         """,
         "-X", "gil=0",
     )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_native_values_and_column_aliases_with_concurrent_writes():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        first, second = glm.dvec4(1), glm.dvec4(3)
+        source = glm.dvec4(first)
+        matrix = glm.dmat4(first, first, first, first)
+        column = matrix[0]
+        alias = glm.array.as_reference(column)
+        replacement = glm.array(glm.float64, 3, 3, 3, 3)
+        start = Barrier(3)
+        stop = Event()
+
+        unit = glm.dvec4(1)
+        possible = {first.to_tuple(), second.to_tuple()}
+        hashes = {hash(first), hash(second)}
+        representations = {repr(first), repr(second)}
+        bytes_ = {first.to_bytes(), second.to_bytes()}
+        transposes = {
+            glm.transpose(glm.dmat4(value, first, first, first)).to_tuple()
+            for value in (first, second)
+        }
+
+        def write():
+            start.wait(timeout=10)
+            while not stop.is_set():
+                source.__init__(first)
+                source.xyzw = second
+                matrix[0] = first
+                alias[:] = replacement
+
+        def read():
+            start.wait(timeout=10)
+            for _ in range(1200):
+                assert glm.dot(source, unit) in (4, 12)
+                assert source.to_tuple() in possible
+                assert source.wzyx.to_tuple() in possible
+                assert source.x in (1, 3)
+                assert repr(source) in representations
+                assert source.to_bytes() in bytes_
+                assert hash(source) in hashes
+
+                assert glm.transpose(matrix).to_tuple() in transposes
+                assert column.to_tuple() in possible
+                assert column.yx.to_tuple() in ((1, 1), (3, 3))
+                assert glm.dot(column, unit) in (4, 12)
+                assert alias.to_bytes() in bytes_
+                assert glm.array(column)[0].to_tuple() in possible
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            writer = pool.submit(write)
+            readers = [pool.submit(read) for _ in range(2)]
+            try:
+                for reader in readers:
+                    reader.result()
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_mixed_array_arithmetic_with_concurrent_array_and_vector_writes():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import operator
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        first, second = glm.dvec4(1), glm.dvec4(3)
+        source = glm.array(first)
+        vector = glm.dvec4(2)
+        start = Barrier(3)
+        stop = Event()
+
+        operations = (operator.add, operator.sub, operator.mul, operator.truediv, operator.mod, operator.pow)
+        cases = []
+        for operation in operations:
+            for operand, possible in ((2, (2,)), (vector, (glm.dvec4(2), glm.dvec4(4)))):
+                expected = {
+                    operation(glm.array(item), value).to_bytes()
+                    for item in (first, second) for value in possible
+                }
+                cases.append((operation, operand, expected))
+
+        def write():
+            start.wait(timeout=10)
+            while not stop.is_set():
+                source[0] = second
+                vector.__init__(4)
+                source[0] = first
+                vector.__init__(2)
+
+        def read():
+            start.wait(timeout=10)
+            for _ in range(300):
+                for operation, operand, expected in cases:
+                    assert operation(source, operand).to_bytes() in expected, operation.__name__
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            writer = pool.submit(write)
+            readers = [pool.submit(read) for _ in range(2)]
+            try:
+                for reader in readers:
+                    reader.result()
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+def test_array_scalar_conversion_uses_a_snapshot_on_reentry():
+    source = glm.array(glm.float64, 2, 3)
+
+    class ReentrantNumber:
+        def __float__(self):
+            source[0] = 100
+            return 2.0
+
+    assert (source * ReentrantNumber()).to_tuple() == (4, 6)
+    assert source.to_tuple() == (100, 3)
