@@ -184,8 +184,16 @@ def test_shared_iterators_and_rng_with_gil_disabled():
         def contents(items):
             return [tuple(item) if isinstance(item, glm.mvec4) else item for item in items]
 
-        def draw(_):
-            return tuple(glm.linearRand(glm.vec3(0), glm.vec3(1)))
+        draws = {
+            "linear scalar": lambda: (glm.linearRand(0, 1),),
+            "linear vector": lambda: tuple(glm.linearRand(glm.vec3(0), glm.vec3(1))),
+            "Gaussian scalar": lambda: (glm.gaussRand(0, 1),),
+            "Gaussian vector": lambda: tuple(glm.gaussRand(glm.vec3(0), glm.vec3(1))),
+            "circle": lambda: tuple(glm.circularRand(1)),
+            "sphere": lambda: tuple(glm.sphericalRand(1)),
+            "disk": lambda: tuple(glm.diskRand(1)),
+            "ball": lambda: tuple(glm.ballRand(1)),
+        }
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             for source in sources:
@@ -196,26 +204,27 @@ def test_shared_iterators_and_rng_with_gil_disabled():
                     assert sorted(item for part in parts for item in part.result()) == expected
                     assert next(iterator, None) is None
 
-            if sys.platform == "win32":
-                # The Windows C runtime has one random state per thread.
-                seeds = range(312, 316)
-                ready = Barrier(len(seeds))
+            for name, draw in draws.items():
+                if sys.platform == "win32":
+                    # The Windows C runtime has one random state per thread.
+                    seeds = range(312, 316)
+                    ready = Barrier(len(seeds))
 
-                def draw_seeded(seed):
-                    glm.setSeed(seed)
-                    return [draw(i) for i in range(128)]
+                    def draw_seeded(seed):
+                        glm.setSeed(seed)
+                        return [draw() for _ in range(128)]
 
-                def draw_on_worker(seed):
-                    ready.wait(timeout=10)
-                    return draw_seeded(seed)
+                    def draw_on_worker(seed):
+                        ready.wait(timeout=10)
+                        return draw_seeded(seed)
 
-                expected = [draw_seeded(seed) for seed in seeds]
-                assert list(pool.map(draw_on_worker, seeds)) == expected
-            else:
-                glm.setSeed(312)
-                expected = sorted(draw(i) for i in range(512))
-                glm.setSeed(312)
-                assert sorted(pool.map(draw, range(512))) == expected
+                    expected = [draw_seeded(seed) for seed in seeds]
+                    assert list(pool.map(draw_on_worker, seeds)) == expected, name
+                else:
+                    glm.setSeed(312)
+                    expected = sorted(draw() for _ in range(512))
+                    glm.setSeed(312)
+                    assert sorted(pool.map(lambda _: draw(), range(512))) == expected, name
         """,
         "-X", "gil=0",
     )
@@ -303,6 +312,258 @@ def test_bulk_array_reads_synchronize_with_aliases():
             finally:
                 stop.set()
             writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_binary_array_operators_synchronize_with_alias_writes():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import operator
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        cases = (
+            (glm.ivec4(1), glm.ivec4(3), (
+                operator.add, operator.sub, operator.mul, operator.mod, operator.truediv,
+                operator.lshift, operator.rshift, operator.and_, operator.or_, operator.xor,
+            )),
+            (glm.dvec4(1), glm.dvec4(3), (operator.pow,)),
+            (glm.dmat2(1), glm.dmat2(3), (operator.mul,)),
+            (glm.dquat(1, 0, 0, 0), glm.dquat(3, 0, 0, 0), (operator.mul,)),
+        )
+        source = [glm.array(first) for first, _, _ in cases]
+        aliases = [array[:] for array in source]
+        expected = []
+        for first, second, operations in cases:
+            snapshots = [glm.array(first), glm.array(second)]
+            expected.append([(op, {op(value, value).to_bytes() for value in snapshots})
+                             for op in operations])
+
+        control = glm.array(glm.ivec4(7))
+        start = Barrier(3)
+        stop = Event()
+
+        def mutate():
+            start.wait(timeout=5)
+            while not stop.is_set():
+                for array, alias, (first, second, _) in zip(source, aliases, cases):
+                    alias[0] = second
+                    array[0] = first
+
+        def read(left, right, reverse):
+            start.wait(timeout=5)
+            for _ in range(300):
+                for array, alias, operations in zip(left, right, expected):
+                    for op, results in operations:
+                        assert op(array, alias).to_bytes() in results, op.__name__
+                a, b = (control, left[0]) if reverse else (left[0], control)
+                assert (a + b)[0].to_tuple() in ((8, 8, 8, 8), (10, 10, 10, 10))
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            writer = pool.submit(mutate)
+            readers = [pool.submit(read, source, aliases, False),
+                       pool.submit(read, aliases, source, True)]
+            try:
+                for reader in readers:
+                    reader.result()
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_array_arithmetic_survives_concurrent_layout_replacement():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        values = glm.array(glm.int32, 1, 3)
+        replacement = glm.array(glm.float64, 5, 6, 7).__getstate__()
+        start = Barrier(2)
+        stop = Event()
+
+        def replace():
+            start.wait(timeout=5)
+            while not stop.is_set():
+                values.__setstate__(replacement)
+                values.__init__(glm.int32, 1, 3)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(replace)
+            try:
+                start.wait(timeout=5)
+                for _ in range(3000):
+                    result = values + values
+                    assert (result.element_type, result.to_tuple()) in (
+                        (glm.int32, (2, 6)),
+                        (glm.float64, (10, 12, 14)),
+                    )
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_exports_pin_array_and_column_storage_across_threads():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import ctypes
+        import sys
+        from threading import Barrier
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        array = glm.array(glm.int32, 1, 2, 3)
+        column = glm.dmat2(1, 2, 3, 4)[1]
+        ready = Barrier(2)
+        checked = Barrier(2)
+
+        def export():
+            address = array.ptr
+            data = glm.value_ptr(column)
+            with memoryview(array) as view:
+                ready.wait(timeout=5)
+                checked.wait(timeout=5)
+                assert type(address) is ctypes.c_void_p
+                assert address.value == array.address
+                assert view.tolist() == [1, 2, 3]
+                assert type(data) is ctypes.POINTER(ctypes.c_double)
+                assert (data[0], data[1]) == (3, 4)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            exported = pool.submit(export)
+            ready.wait(timeout=5)
+            try:
+                for replace in (lambda: array.irepeat(2), lambda: array.__init__(glm.int32, 0),
+                                lambda: column.__init__(glm.dvec2(0))):
+                    try:
+                        replace()
+                    except BufferError:
+                        pass
+                    else:
+                        raise AssertionError("replacement succeeded while another thread held an export")
+            finally:
+                checked.wait(timeout=5)
+            exported.result()
+
+        array.__init__(glm.int32, 4, 5)
+        column.__init__(glm.dvec2(6, 7))
+        assert array.to_tuple() == (4, 5)
+        assert column.to_tuple() == (6, 7)
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_ctypes_scalar_conversion_while_another_thread_updates_it():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        before, after = 0x0102030405060708, 0x8877665544332211
+        scalar = glm.uint64(before)
+
+        class Scalar(glm.uint64):
+            @property
+            def value(self):
+                raise AssertionError("array assignment should read the stored scalar")
+
+        subclass = Scalar(before)
+        stored_value = glm.uint64.value
+        target = glm.array(glm.uint64, before, before)
+        reversed_values = {glm.bitfieldReverse(glm.uint64(value)) for value in (before, after)}
+        ready = Barrier(2)
+        stop = Event()
+
+        def mutate():
+            ready.wait(timeout=5)
+            while not stop.is_set():
+                for value in (after, before):
+                    scalar.value = value
+                    stored_value.__set__(subclass, value)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(mutate)
+            try:
+                ready.wait(timeout=5)
+                for _ in range(2000):
+                    target[0] = scalar
+                    target[1] = subclass
+                    assert all(value in (before, after) for value in target)
+                    assert glm.bitfieldExtract(scalar, 8, 8) in (0x07, 0x22)
+                    assert glm.bitfieldReverse(scalar) in reversed_values
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_parallel_import_and_math_with_independent_operands():
+    run_in_fresh_interpreter(
+        """
+        from array import array
+        from concurrent.futures import ThreadPoolExecutor
+        import ctypes
+        from importlib import import_module
+        import sys
+        from threading import Barrier
+
+        assert not sys._is_gil_enabled()
+        ready = Barrier(4)
+
+        def use_module(seed):
+            ready.wait(timeout=5)
+            glm = import_module("pyglm.glm")
+            assert not sys._is_gil_enabled()
+            assert glm.uint64 is ctypes.c_uint64
+            value = glm.dvec2(seed, seed + 1)
+            matrix = ((seed, 2), (3, seed + 4))
+            rotation = glm.dquat(seed, 2, 3, 4)
+            buffer = array("f", [seed, 0, 2 * seed, 0, 3 * seed])
+            with memoryview(buffer)[::2] as vector:
+                for _ in range(250):
+                    assert glm.dot(vector, (1, 1, 1)) == 6 * seed
+                    assert glm.cross((seed, 0, 0), (0, 1, 0)).to_tuple() == (0, 0, seed)
+                    assert glm.transpose(matrix).to_tuple() == ((seed, 3), (2, seed + 4))
+                    assert glm.determinant(matrix) == seed * (seed + 4) - 6
+                    assert glm.conjugate(rotation).to_tuple() == (seed, -2, -3, -4)
+                    pointer = glm.value_ptr(value)
+                    assert type(pointer) is ctypes.POINTER(ctypes.c_double)
+                    assert (pointer[0], pointer[1]) == (seed, seed + 1)
+            return glm
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            modules = list(pool.map(use_module, range(1, 5)))
+        assert all(module is modules[0] for module in modules)
         """,
         "-X", "gil=0",
     )
