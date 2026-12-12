@@ -42,85 +42,6 @@ static bool is_big_endian(void)
     return num.c[0] == 1;
 }
 
-// Get a Py_buffer from a PyObject in F-contiguous form
-static bool get_py_buffer(PyObject* arg, Py_buffer* out) {
-	if (!PyObject_CheckBuffer(arg)) {
-		return false;
-	}
-
-	constexpr int accepted_buffer_flags[] = {PyBUF_RECORDS_RO};
-	
-	bool buffer_found = false;
-
-	for (size_t i = 0; i < sizeof(accepted_buffer_flags) / sizeof(int); i++) {
-		if (PyObject_GetBuffer(arg, out, accepted_buffer_flags[i]) == -1) {
-			PyErr_Clear();
-		} else {
-			buffer_found = true;
-			break;
-		}
-	}
-	
-	if (!buffer_found) {
-		return false;
-	}
-
-	if (PyBuffer_IsContiguous(out, 'F')) {
-		return true;
-	}
-
-	Py_buffer temp = *out;
-
-	out->buf = PyMem_Malloc(temp.len);
-
-	if (out->buf == NULL) {
-		PyBuffer_Release(&temp);
-		return false;
-	}
-
-	// make out->buf a contiguous version of temp.buf
-	PyBuffer_ToContiguous(out->buf, &temp, temp.len, 'F');
-
-	out->shape = reinterpret_cast<Py_ssize_t*>(PyMem_Malloc(sizeof(Py_ssize_t) * temp.ndim));
-	out->strides = reinterpret_cast<Py_ssize_t*>(PyMem_Malloc(sizeof(Py_ssize_t) * temp.ndim));
-	
-	// copy format from temp to out
-	const size_t format_len = strlen(temp.format);
-
-	char* format = reinterpret_cast<char*>(PyMem_Malloc((format_len + 1) * sizeof(char)));
-	memcpy(format, temp.format, (format_len + 1) * sizeof(char));
-
-	out->format = format;
-
-	// copy shape from temp to out
-	memcpy(out->shape, temp.shape, sizeof(Py_ssize_t) * temp.ndim);
-
-	// adjust out->strides to Fortran contiguous layout
-	PyBuffer_FillContiguousStrides(temp.ndim, temp.shape, out->strides, static_cast<int>(temp.itemsize), 'F');
-
-	// mark buffer as readonly, since it's not the original data buffer
-	out->readonly = 1;
-
-	out->obj = NULL;
-
-	PyBuffer_Release(&temp);
-
-	return true;
-}
-
-// Release a Py_buffer aquired with get_py_buffer
-static void release_py_buffer(Py_buffer* buf) {
-	if (buf->obj == NULL) {
-		PyMem_Free(buf->format);
-		PyMem_Free(buf->shape);
-		PyMem_Free(buf->strides);
-		PyMem_Free(buf->buf);
-	}
-	else {
-		PyBuffer_Release(buf);
-	}
-}
-
 static _FormatType getFormatFromSize(int size, bool isSigned) {
 	switch(size) {
 		case 1:
@@ -596,6 +517,63 @@ private:
 	}
 };
 
+// Conversion can call Python numeric methods, so keep strong references to
+// the contents of each small input sequence before converting any elements.
+class PyGLMSequenceItems {
+	PyObject* items[4] = {};
+
+public:
+	Py_ssize_t size;
+
+	explicit PyGLMSequenceItems(PyObject* sequence) {
+		if (PyTuple_Check(sequence)) {
+			size = PyTuple_GET_SIZE(sequence);
+			if (size <= 4) {
+				for (Py_ssize_t i = 0; i < size; ++i) {
+					items[i] = PyTuple_GET_ITEM(sequence, i);
+					Py_INCREF(items[i]);
+				}
+			}
+			return;
+		}
+
+#ifdef Py_GIL_DISABLED
+		Py_BEGIN_CRITICAL_SECTION(sequence);
+#endif
+		size = PyList_GET_SIZE(sequence);
+		if (size <= 4) {
+			for (Py_ssize_t i = 0; i < size; ++i) {
+				items[i] = PyList_GET_ITEM(sequence, i);
+				Py_INCREF(items[i]);
+			}
+		}
+#ifdef Py_GIL_DISABLED
+		Py_END_CRITICAL_SECTION();
+#endif
+	}
+
+	PyGLMSequenceItems(const PyGLMSequenceItems&) = delete;
+	PyGLMSequenceItems& operator=(const PyGLMSequenceItems&) = delete;
+
+	~PyGLMSequenceItems() {
+		for (PyObject* item : items) {
+			Py_XDECREF(item);
+		}
+	}
+
+	PyObject* operator[](Py_ssize_t index) const {
+		return items[index];
+	}
+};
+
+struct PyGLMBufferRelease {
+	Py_buffer& view;
+
+	~PyGLMBufferRelease() {
+		PyBuffer_Release(&view);
+	}
+};
+
 struct PyGLMTypeInfo {
 	int info	= 0;
 	// Tuple and list conversions write GLM values directly into this storage.
@@ -609,9 +587,8 @@ struct PyGLMTypeInfo {
 
 	PyGLMTypeInfo() = default;
 
-	PyGLMTypeInfo(int accepted_types, PyObject* obj) {
-		init(accepted_types, obj);
-	}
+	PyGLMTypeInfo(const PyGLMTypeInfo&) = delete;
+	PyGLMTypeInfo& operator=(const PyGLMTypeInfo&) = delete;
 
 	void init(int accepted_types, PyObject* obj) {
 		isVec = false;
@@ -622,157 +599,136 @@ struct PyGLMTypeInfo {
 #if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)
 		if (obj->ob_type != &glmArrayType && PyObject_CheckBuffer(obj)) {
 			Py_buffer view;
-			char* customDataBuffer = NULL;
-			if (!get_py_buffer(obj, &view)) {
+			if (PyObject_GetBuffer(obj, &view, PyBUF_RECORDS_RO) < 0) {
+				PyErr_Clear();
 				return;
 			}
+			const PyGLMBufferRelease release{view};
 
 			const _FormatType formatType = getFormatType(view.format);
 
 			if (formatType == _FormatType::NONE) {
-				release_py_buffer(&view);
 				return;
 			}
 
 			switch (view.ndim) {
 			case 1: // one dimensional array (vec / qua)
 				if (view.shape == NULL) {
-					release_py_buffer(&view);
 					return;
 				}
 				switch (view.shape[0]) {
 				case 1: // vec1's
 					if (!((accepted_types & PyGLM_T_ANY_VEC) && (accepted_types & PyGLM_SHAPE_1)) || view.format == NULL) {
-						release_py_buffer(&view);
 						return;
 					}
 					switch (formatType) {
 					case _FormatType::FLOAT:
 						if (!(accepted_types & PyGLM_DT_FLOAT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_FLOAT);
 						break;
 					case _FormatType::DOUBLE:
 						if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_DOUBLE);
 						break;
 					case _FormatType::INT8:
 						if (!(accepted_types & PyGLM_DT_INT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_INT8);
 						break;
 					case _FormatType::UINT8:
 						if (!(accepted_types & PyGLM_DT_UINT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_UINT8);
 						break;
 					case _FormatType::INT16:
 						if (!(accepted_types & PyGLM_DT_INT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_INT16);
 						break;
 					case _FormatType::UINT16:
 						if (!(accepted_types & PyGLM_DT_UINT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_UINT16);
 						break;
 					case _FormatType::INT32:
 						if (!(accepted_types & PyGLM_DT_INT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_INT);
 						break;
 					case _FormatType::UINT32:
 						if (!(accepted_types & PyGLM_DT_UINT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_UINT);
 						break;
 					case _FormatType::INT64:
 						if (!(accepted_types & PyGLM_DT_INT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_INT64);
 						break;
 					case _FormatType::UINT64:
 						if (!(accepted_types & PyGLM_DT_UINT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_UINT64);
 						break;
 					case _FormatType::BOOL:
 						if (!(accepted_types & PyGLM_DT_BOOL)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_1 | PyGLM_DT_BOOL);
 						break;
 					default:
-						release_py_buffer(&view);
 						return;
 					}
 					break;
 				case 2: // vec2's
 					if (!((accepted_types & PyGLM_T_ANY_VEC) && (accepted_types & PyGLM_SHAPE_2)) || view.format == NULL) {
-						release_py_buffer(&view);
 						return;
 					}
 					switch (formatType) {
 					case _FormatType::FLOAT:
 						if (!(accepted_types & PyGLM_DT_FLOAT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_FLOAT);
 						break;
 					case _FormatType::DOUBLE:
 						if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_DOUBLE);
 						break;
 					case _FormatType::INT8:
 						if (!(accepted_types & PyGLM_DT_INT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_INT8);
 						break;
 					case _FormatType::UINT8:
 						if (!(accepted_types & PyGLM_DT_UINT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_UINT8);
 						break;
 					case _FormatType::INT16:
 						if (!(accepted_types & PyGLM_DT_INT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_INT16);
 						break;
 					case _FormatType::UINT16:
 						if (!(accepted_types & PyGLM_DT_UINT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_UINT16);
@@ -780,7 +736,6 @@ struct PyGLMTypeInfo {
 					
 					case _FormatType::INT32:
 						if (!(accepted_types & PyGLM_DT_INT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_INT);
@@ -788,81 +743,69 @@ struct PyGLMTypeInfo {
 					
 					case _FormatType::UINT32:
 						if (!(accepted_types & PyGLM_DT_UINT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_UINT);
 						break;
 					case _FormatType::INT64:
 						if (!(accepted_types & PyGLM_DT_INT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_INT64);
 						break;
 					case _FormatType::UINT64:
 						if (!(accepted_types & PyGLM_DT_UINT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_UINT64);
 						break;
 					case _FormatType::BOOL:
 						if (!(accepted_types & PyGLM_DT_BOOL)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_DT_BOOL);
 						break;
 					default:
-						release_py_buffer(&view);
 						return;
 					}
 					break;
 				case 3: // vec3's
 					if (!((accepted_types & PyGLM_T_ANY_VEC) && (accepted_types & PyGLM_SHAPE_3)) || view.format == NULL) {
-						release_py_buffer(&view);
 						return;
 					}
 					switch (formatType) {
 					case _FormatType::FLOAT:
 						if (!(accepted_types & PyGLM_DT_FLOAT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_FLOAT);
 						break;
 					case _FormatType::DOUBLE:
 						if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_DOUBLE);
 						break;
 					case _FormatType::INT8:
 						if (!(accepted_types & PyGLM_DT_INT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_INT8);
 						break;
 					case _FormatType::UINT8:
 						if (!(accepted_types & PyGLM_DT_UINT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_UINT8);
 						break;
 					case _FormatType::INT16:
 						if (!(accepted_types & PyGLM_DT_INT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_INT16);
 						break;
 					case _FormatType::UINT16:
 						if (!(accepted_types & PyGLM_DT_UINT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_UINT16);
@@ -870,7 +813,6 @@ struct PyGLMTypeInfo {
 					
 					case _FormatType::INT32:
 						if (!(accepted_types & PyGLM_DT_INT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_INT);
@@ -878,46 +820,39 @@ struct PyGLMTypeInfo {
 					
 					case _FormatType::UINT32:
 						if (!(accepted_types & PyGLM_DT_UINT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_UINT);
 						break;
 					case _FormatType::INT64:
 						if (!(accepted_types & PyGLM_DT_INT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_INT64);
 						break;
 					case _FormatType::UINT64:
 						if (!(accepted_types & PyGLM_DT_UINT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_UINT64);
 						break;
 					case _FormatType::BOOL:
 						if (!(accepted_types & PyGLM_DT_BOOL)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_3 | PyGLM_DT_BOOL);
 						break;
 					default:
-						release_py_buffer(&view);
 						return;
 					}
 					break;
 				case 4: // vec4's and qua's
 					if (!(((accepted_types & PyGLM_T_ANY_VEC) && (accepted_types & PyGLM_SHAPE_4)) || (accepted_types & PyGLM_T_QUA)) || view.format == NULL) {
-						release_py_buffer(&view);
 						return;
 					}
 					switch (formatType) {
 					case _FormatType::FLOAT:
 						if (!(accepted_types & PyGLM_DT_FLOAT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						if (((accepted_types & PyGLM_T_ANY_VEC) && (accepted_types & PyGLM_SHAPE_4)))
@@ -927,7 +862,6 @@ struct PyGLMTypeInfo {
 						break;
 					case _FormatType::DOUBLE:
 						if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-							release_py_buffer(&view);
 							return;
 						}
 						if (((accepted_types & PyGLM_T_ANY_VEC) && (accepted_types & PyGLM_SHAPE_4)))
@@ -937,28 +871,24 @@ struct PyGLMTypeInfo {
 						break;
 					case _FormatType::INT8:
 						if (!(accepted_types & PyGLM_DT_INT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_INT8);
 						break;
 					case _FormatType::UINT8:
 						if (!(accepted_types & PyGLM_DT_UINT8)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_UINT8);
 						break;
 					case _FormatType::INT16:
 						if (!(accepted_types & PyGLM_DT_INT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_INT16);
 						break;
 					case _FormatType::UINT16:
 						if (!(accepted_types & PyGLM_DT_UINT16)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_UINT16);
@@ -966,7 +896,6 @@ struct PyGLMTypeInfo {
 					
 					case _FormatType::INT32:
 						if (!(accepted_types & PyGLM_DT_INT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_INT);
@@ -974,70 +903,59 @@ struct PyGLMTypeInfo {
 					
 					case _FormatType::UINT32:
 						if (!(accepted_types & PyGLM_DT_UINT)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_UINT);
 						break;
 					case _FormatType::INT64:
 						if (!(accepted_types & PyGLM_DT_INT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_INT64);
 						break;
 					case _FormatType::UINT64:
 						if (!(accepted_types & PyGLM_DT_UINT64)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_UINT64);
 						break;
 					case _FormatType::BOOL:
 						if (!(accepted_types & PyGLM_DT_BOOL)) {
-							release_py_buffer(&view);
 							return;
 						}
 						setInfo(PyGLM_T_VEC | PyGLM_SHAPE_4 | PyGLM_DT_BOOL);
 						break;
 					default:
-						release_py_buffer(&view);
 						return;
 					}
 					break;
 				default:
-					release_py_buffer(&view);
 					return;
 				}
 				break;
 			case 2: // two dimensional array (mat)
 				if (view.shape == NULL || !(accepted_types & PyGLM_T_MAT)) {
-					release_py_buffer(&view);
 					return;
 				}
 				switch (view.shape[1]) {
 				case 2: // mat2xM's
 					if (!(accepted_types & PyGLM_SHAPE_2xM)) {
-						release_py_buffer(&view);
 						return;
 					}
 					switch (view.shape[0]) {
 					case 2: // mat2x2's
 						if (!(accepted_types & PyGLM_SHAPE_2x2)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x2 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x2 | PyGLM_DT_DOUBLE);
@@ -1045,7 +963,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x2 | PyGLM_DT_INT);
@@ -1053,32 +970,27 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x2 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					case 3: // mat2x3's
 						if (!(accepted_types & PyGLM_SHAPE_2x3)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x3 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x3 | PyGLM_DT_DOUBLE);
@@ -1086,7 +998,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x3 | PyGLM_DT_INT);
@@ -1094,32 +1005,27 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x3 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					case 4: // mat2x4's
 						if (!(accepted_types & PyGLM_SHAPE_2x4)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x4 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x4 | PyGLM_DT_DOUBLE);
@@ -1127,7 +1033,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x4 | PyGLM_DT_INT);
@@ -1135,43 +1040,36 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_2x4 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					default:
-						release_py_buffer(&view);
 						return;
 					}
 					break;
 				case 3: // mat3xM's
 					if (!(accepted_types & PyGLM_SHAPE_3xM)) {
-						release_py_buffer(&view);
 						return;
 					}
 					switch (view.shape[0]) {
 					case 2: // mat3x2's
 						if (!(accepted_types & PyGLM_SHAPE_3x2)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x2 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x2 | PyGLM_DT_DOUBLE);
@@ -1179,7 +1077,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x2 | PyGLM_DT_INT);
@@ -1187,32 +1084,27 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x2 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					case 3: // mat3x3's
 						if (!(accepted_types & PyGLM_SHAPE_3x3)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_DT_DOUBLE);
@@ -1220,7 +1112,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_DT_INT);
@@ -1228,32 +1119,27 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x3 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					case 4: // mat3x4's
 						if (!(accepted_types & PyGLM_SHAPE_3x4)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x4 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x4 | PyGLM_DT_DOUBLE);
@@ -1261,7 +1147,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x4 | PyGLM_DT_INT);
@@ -1269,43 +1154,36 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_3x4 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					default:
-						release_py_buffer(&view);
 						return;
 					}
 					break;
 				case 4: // mat4xM's
 					if (!(accepted_types & PyGLM_SHAPE_4xM)) {
-						release_py_buffer(&view);
 						return;
 					}
 					switch (view.shape[0]) {
 					case 2: // mat4x2's
 						if (!(accepted_types & PyGLM_SHAPE_4x2)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x2 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x2 | PyGLM_DT_DOUBLE);
@@ -1313,7 +1191,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x2 | PyGLM_DT_INT);
@@ -1321,32 +1198,27 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x2 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					case 3: // mat4x3's
 						if (!(accepted_types & PyGLM_SHAPE_4x3)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x3 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x3 | PyGLM_DT_DOUBLE);
@@ -1354,7 +1226,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x3 | PyGLM_DT_INT);
@@ -1362,32 +1233,27 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x3 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					case 4: // mat4x4's
 						if (!(accepted_types & PyGLM_SHAPE_4x4)) {
-							release_py_buffer(&view);
 							return;
 						}
 						switch (formatType) {
 						case _FormatType::FLOAT:
 							if (!(accepted_types & PyGLM_DT_FLOAT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x4 | PyGLM_DT_FLOAT);
 							break;
 						case _FormatType::DOUBLE:
 							if (!(accepted_types & PyGLM_DT_DOUBLE)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x4 | PyGLM_DT_DOUBLE);
@@ -1395,7 +1261,6 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::INT32:
 							if (!(accepted_types & PyGLM_DT_INT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x4 | PyGLM_DT_INT);
@@ -1403,46 +1268,46 @@ struct PyGLMTypeInfo {
 						
 						case _FormatType::UINT32:
 							if (!(accepted_types & PyGLM_DT_UINT)) {
-								release_py_buffer(&view);
 								return;
 							}
 							setInfo(PyGLM_T_MAT | PyGLM_SHAPE_4x4 | PyGLM_DT_UINT);
 							break;
 						default:
-							release_py_buffer(&view);
 							return;
 						}
 						break;
 					default:
-						release_py_buffer(&view);
 						return;
 					}
 					break;
 				default:
-					release_py_buffer(&view);
 					return;
 				}
 				break;
 			default:
-				release_py_buffer(&view);
 				return;
 			}
-			if (view.readonly == 0) {
-				data = view.buf;
+			// The exporter may resize or reclaim its storage once the view is
+			// released. Copy into the argument's aligned storage first.
+			if (view.len < 0 || static_cast<size_t>(view.len) > sizeof(dataArray)) {
+				setInfo(0);
 			}
-			else if (!customDataBuffer) {
+			else {
 				allocate(view.len);
-				memcpy(data, view.buf, view.len);
+				if (PyBuffer_ToContiguous(data, &view, view.len, 'F') < 0) {
+					PyErr_Clear();
+					setInfo(0);
+				}
 			}
-			release_py_buffer(&view);
 			return;
 		} // end of getbuffer checking
 
 		if (PyGLM_TupleOrList_Check(obj)) {
-			Py_ssize_t size = PyGLM_TupleOrList_GET_SIZE(obj);
+			const PyGLMSequenceItems items(obj);
+			const Py_ssize_t size = items.size;
 			
 			if ((accepted_types & PyGLM_SHAPE_1) && (accepted_types & PyGLM_T_ANY_VEC) && size == 1) { // vec1's
-				PyObject* item1 = PyGLM_TupleOrList_GET_ITEM(obj, 0);
+				PyObject* item1 = items[0];
 
 				PyGLMSingleTypeHolder item1Out = PyGLMSingleTypeHolder(item1);
 
@@ -1503,20 +1368,22 @@ struct PyGLMTypeInfo {
 				}
 			}
 			else if (size == 2) { // vec2's and mat2xM's
-				PyObject* item1 = PyGLM_TupleOrList_GET_ITEM(obj, 0);
-				PyObject* item2 = PyGLM_TupleOrList_GET_ITEM(obj, 1);
+				PyObject* item1 = items[0];
+				PyObject* item2 = items[1];
 
 				if ((accepted_types & PyGLM_T_MAT) && PyGLM_TupleOrList_Check(item1) && PyGLM_TupleOrList_Check(item2)) {
-					Py_ssize_t innerSize = PyGLM_TupleOrList_GET_SIZE(item1);
-					if (innerSize != PyGLM_TupleOrList_GET_SIZE(item2)) {
+					const PyGLMSequenceItems column1(item1);
+					const PyGLMSequenceItems column2(item2);
+					const Py_ssize_t innerSize = column1.size;
+					if (innerSize != column2.size) {
 						return;
 					}
 
 					if (innerSize == 2 && (accepted_types & PyGLM_SHAPE_2x2)) { // mat2x2
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column2[0];
+						PyObject* innerItem4 = column2[1];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -1580,12 +1447,12 @@ struct PyGLMTypeInfo {
 						}
 					}
 					else if (innerSize == 3 && (accepted_types & PyGLM_SHAPE_2x3)) { // mat2x3
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item1, 2);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item2, 2);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column1[2];
+						PyObject* innerItem4 = column2[0];
+						PyObject* innerItem5 = column2[1];
+						PyObject* innerItem6 = column2[2];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -1651,14 +1518,14 @@ struct PyGLMTypeInfo {
 						}
 					}
 					else if (innerSize == 4 && (accepted_types & PyGLM_SHAPE_2x4)) { // mat2x4
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item1, 2);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item1, 3);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem7 = PyGLM_TupleOrList_GET_ITEM(item2, 2);
-						PyObject* innerItem8 = PyGLM_TupleOrList_GET_ITEM(item2, 3);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column1[2];
+						PyObject* innerItem4 = column1[3];
+						PyObject* innerItem5 = column2[0];
+						PyObject* innerItem6 = column2[1];
+						PyObject* innerItem7 = column2[2];
+						PyObject* innerItem8 = column2[3];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -1788,23 +1655,26 @@ struct PyGLMTypeInfo {
 				}
 			}
 			else if (size == 3) { // vec3's and mat3xM's
-				PyObject* item1 = PyGLM_TupleOrList_GET_ITEM(obj, 0);
-				PyObject* item2 = PyGLM_TupleOrList_GET_ITEM(obj, 1);
-				PyObject* item3 = PyGLM_TupleOrList_GET_ITEM(obj, 2);
+				PyObject* item1 = items[0];
+				PyObject* item2 = items[1];
+				PyObject* item3 = items[2];
 
 				if ((accepted_types & PyGLM_T_MAT) && PyGLM_TupleOrList_Check(item1) && PyGLM_TupleOrList_Check(item2) && PyGLM_TupleOrList_Check(item3)) {
-					Py_ssize_t innerSize = PyGLM_TupleOrList_GET_SIZE(item1);
-					if (innerSize != PyGLM_TupleOrList_GET_SIZE(item2) || innerSize != PyGLM_TupleOrList_GET_SIZE(item3)) {
+					const PyGLMSequenceItems column1(item1);
+					const PyGLMSequenceItems column2(item2);
+					const PyGLMSequenceItems column3(item3);
+					const Py_ssize_t innerSize = column1.size;
+					if (innerSize != column2.size || innerSize != column3.size) {
 						return;
 					}
 
 					if (innerSize == 2 && (accepted_types & PyGLM_SHAPE_3x2)) { // mat3x2
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item3, 0);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item3, 1);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column2[0];
+						PyObject* innerItem4 = column2[1];
+						PyObject* innerItem5 = column3[0];
+						PyObject* innerItem6 = column3[1];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -1870,15 +1740,15 @@ struct PyGLMTypeInfo {
 						}
 					}
 					else if (innerSize == 3 && (accepted_types & PyGLM_SHAPE_3x3)) { // mat3x3
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item1, 2);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item2, 2);
-						PyObject* innerItem7 = PyGLM_TupleOrList_GET_ITEM(item3, 0);
-						PyObject* innerItem8 = PyGLM_TupleOrList_GET_ITEM(item3, 1);
-						PyObject* innerItem9 = PyGLM_TupleOrList_GET_ITEM(item3, 2);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column1[2];
+						PyObject* innerItem4 = column2[0];
+						PyObject* innerItem5 = column2[1];
+						PyObject* innerItem6 = column2[2];
+						PyObject* innerItem7 = column3[0];
+						PyObject* innerItem8 = column3[1];
+						PyObject* innerItem9 = column3[2];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -1947,18 +1817,18 @@ struct PyGLMTypeInfo {
 						}
 					}
 					else if (innerSize == 4 && (accepted_types & PyGLM_SHAPE_3x4)) { // mat3x4
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item1, 2);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item1, 3);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem7 = PyGLM_TupleOrList_GET_ITEM(item2, 2);
-						PyObject* innerItem8 = PyGLM_TupleOrList_GET_ITEM(item2, 3);
-						PyObject* innerItem9 = PyGLM_TupleOrList_GET_ITEM(item3, 0);
-						PyObject* innerItem10 = PyGLM_TupleOrList_GET_ITEM(item3, 1);
-						PyObject* innerItem11 = PyGLM_TupleOrList_GET_ITEM(item3, 2);
-						PyObject* innerItem12 = PyGLM_TupleOrList_GET_ITEM(item3, 3);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column1[2];
+						PyObject* innerItem4 = column1[3];
+						PyObject* innerItem5 = column2[0];
+						PyObject* innerItem6 = column2[1];
+						PyObject* innerItem7 = column2[2];
+						PyObject* innerItem8 = column2[3];
+						PyObject* innerItem9 = column3[0];
+						PyObject* innerItem10 = column3[1];
+						PyObject* innerItem11 = column3[2];
+						PyObject* innerItem12 = column3[3];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -2095,25 +1965,29 @@ struct PyGLMTypeInfo {
 				}
 			}
 			else if (size == 4) { // vec4's, mat4xM's and qua's
-				PyObject* item1 = PyGLM_TupleOrList_GET_ITEM(obj, 0);
-				PyObject* item2 = PyGLM_TupleOrList_GET_ITEM(obj, 1);
-				PyObject* item3 = PyGLM_TupleOrList_GET_ITEM(obj, 2);
-				PyObject* item4 = PyGLM_TupleOrList_GET_ITEM(obj, 3);
+				PyObject* item1 = items[0];
+				PyObject* item2 = items[1];
+				PyObject* item3 = items[2];
+				PyObject* item4 = items[3];
 
 				if ((accepted_types & PyGLM_T_MAT) && PyGLM_TupleOrList_Check(item1) && PyGLM_TupleOrList_Check(item2) && PyGLM_TupleOrList_Check(item3) && PyGLM_TupleOrList_Check(item4)) {
-					Py_ssize_t innerSize = PyGLM_TupleOrList_GET_SIZE(item1);
-					if (innerSize != PyGLM_TupleOrList_GET_SIZE(item2) || innerSize != PyGLM_TupleOrList_GET_SIZE(item3) || innerSize != PyGLM_TupleOrList_GET_SIZE(item4)) {
+					const PyGLMSequenceItems column1(item1);
+					const PyGLMSequenceItems column2(item2);
+					const PyGLMSequenceItems column3(item3);
+					const PyGLMSequenceItems column4(item4);
+					const Py_ssize_t innerSize = column1.size;
+					if (innerSize != column2.size || innerSize != column3.size || innerSize != column4.size) {
 						return;
 					}
 					if (innerSize == 2 && (accepted_types & PyGLM_SHAPE_4x2)) { // mat4x2
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item3, 0);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item3, 1);
-						PyObject* innerItem7 = PyGLM_TupleOrList_GET_ITEM(item4, 0);
-						PyObject* innerItem8 = PyGLM_TupleOrList_GET_ITEM(item4, 1);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column2[0];
+						PyObject* innerItem4 = column2[1];
+						PyObject* innerItem5 = column3[0];
+						PyObject* innerItem6 = column3[1];
+						PyObject* innerItem7 = column4[0];
+						PyObject* innerItem8 = column4[1];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -2181,18 +2055,18 @@ struct PyGLMTypeInfo {
 						}
 					}
 					else if (innerSize == 3 && (accepted_types & PyGLM_SHAPE_4x3)) { // mat4x3
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item1, 2);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item2, 2);
-						PyObject* innerItem7 = PyGLM_TupleOrList_GET_ITEM(item3, 0);
-						PyObject* innerItem8 = PyGLM_TupleOrList_GET_ITEM(item3, 1);
-						PyObject* innerItem9 = PyGLM_TupleOrList_GET_ITEM(item3, 2);
-						PyObject* innerItem10 = PyGLM_TupleOrList_GET_ITEM(item4, 0);
-						PyObject* innerItem11 = PyGLM_TupleOrList_GET_ITEM(item4, 1);
-						PyObject* innerItem12 = PyGLM_TupleOrList_GET_ITEM(item4, 2);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column1[2];
+						PyObject* innerItem4 = column2[0];
+						PyObject* innerItem5 = column2[1];
+						PyObject* innerItem6 = column2[2];
+						PyObject* innerItem7 = column3[0];
+						PyObject* innerItem8 = column3[1];
+						PyObject* innerItem9 = column3[2];
+						PyObject* innerItem10 = column4[0];
+						PyObject* innerItem11 = column4[1];
+						PyObject* innerItem12 = column4[2];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -2264,22 +2138,22 @@ struct PyGLMTypeInfo {
 						}
 					}
 					else if (innerSize == 4 && (accepted_types & PyGLM_SHAPE_4x4)) { // mat4x4
-						PyObject* innerItem1 = PyGLM_TupleOrList_GET_ITEM(item1, 0);
-						PyObject* innerItem2 = PyGLM_TupleOrList_GET_ITEM(item1, 1);
-						PyObject* innerItem3 = PyGLM_TupleOrList_GET_ITEM(item1, 2);
-						PyObject* innerItem4 = PyGLM_TupleOrList_GET_ITEM(item1, 3);
-						PyObject* innerItem5 = PyGLM_TupleOrList_GET_ITEM(item2, 0);
-						PyObject* innerItem6 = PyGLM_TupleOrList_GET_ITEM(item2, 1);
-						PyObject* innerItem7 = PyGLM_TupleOrList_GET_ITEM(item2, 2);
-						PyObject* innerItem8 = PyGLM_TupleOrList_GET_ITEM(item2, 3);
-						PyObject* innerItem9 = PyGLM_TupleOrList_GET_ITEM(item3, 0);
-						PyObject* innerItem10 = PyGLM_TupleOrList_GET_ITEM(item3, 1);
-						PyObject* innerItem11 = PyGLM_TupleOrList_GET_ITEM(item3, 2);
-						PyObject* innerItem12 = PyGLM_TupleOrList_GET_ITEM(item3, 3);
-						PyObject* innerItem13 = PyGLM_TupleOrList_GET_ITEM(item4, 0);
-						PyObject* innerItem14 = PyGLM_TupleOrList_GET_ITEM(item4, 1);
-						PyObject* innerItem15 = PyGLM_TupleOrList_GET_ITEM(item4, 2);
-						PyObject* innerItem16 = PyGLM_TupleOrList_GET_ITEM(item4, 3);
+						PyObject* innerItem1 = column1[0];
+						PyObject* innerItem2 = column1[1];
+						PyObject* innerItem3 = column1[2];
+						PyObject* innerItem4 = column1[3];
+						PyObject* innerItem5 = column2[0];
+						PyObject* innerItem6 = column2[1];
+						PyObject* innerItem7 = column2[2];
+						PyObject* innerItem8 = column2[3];
+						PyObject* innerItem9 = column3[0];
+						PyObject* innerItem10 = column3[1];
+						PyObject* innerItem11 = column3[2];
+						PyObject* innerItem12 = column3[3];
+						PyObject* innerItem13 = column4[0];
+						PyObject* innerItem14 = column4[1];
+						PyObject* innerItem15 = column4[2];
+						PyObject* innerItem16 = column4[3];
 
 						PyGLMSingleTypeHolder innerItem1Out = PyGLMSingleTypeHolder(innerItem1);
 						PyGLMSingleTypeHolder innerItem2Out = PyGLMSingleTypeHolder(innerItem2);
@@ -2488,7 +2362,7 @@ private:
 
 #define	PyGLM_Is_PyGLM_Type(o) (((PyTypeObject*)(o))->tp_dealloc == (destructor)vec_dealloc || ((PyTypeObject*)(o))->tp_dealloc == (destructor)mvec_dealloc || ((PyTypeObject*)(o))->tp_dealloc == (destructor)mat_dealloc || ((PyTypeObject*)(o))->tp_dealloc == (destructor)qua_dealloc)
 
-#define PyGLM_Ctypes_CheckType(o) (((PyTypeObject*)(o))->tp_dealloc == ctypes_dealloc)
+#define PyGLM_Ctypes_CheckType(o) PyGLM_is_ctypes_scalar((PyTypeObject*)(o))
 
 #define PyGLM_Ctypes_Check(o) PyGLM_Ctypes_CheckType(Py_TYPE(o))
 
@@ -2563,231 +2437,105 @@ static constexpr int get_qua_PTI_info() {
 		get_PTI_type<T>();
 }
 
-static bool GET_PTI_COMPATIBLE_SIMPLE(PyObject* o, int accepted_types) {
-	int& PTI_info = ((PyGLMTypeObject*)(o->ob_type))->PTI_info;
-	return (PTI_info & accepted_types) == PTI_info;
-}
+enum SourceType { NONE, PyGLM_VEC, PyGLM_MVEC, PyGLM_MAT, PyGLM_QUA, PTI };
+
+struct PyGLMArgument {
+	SourceType source = NONE;
+#if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)
+	PyGLMTypeInfo converted;
+#endif
+#ifdef PyGLM_DEBUG
+	PyObject* argument = NULL;
+#endif
+
+	PyGLMArgument(PyObject* object, int accepted_types) {
+		init(object, accepted_types);
+	}
+
+	void init(PyObject* object, int accepted_types) {
+#ifdef PyGLM_DEBUG
+		argument = object;
+#endif
+		PyTypeObject* type = Py_TYPE(object);
+		destructor dealloc = type->tp_dealloc;
+		if (dealloc == (destructor)vec_dealloc) {
+			source = PyGLM_VEC;
+		}
+		else if (dealloc == (destructor)mvec_dealloc) {
+			source = PyGLM_MVEC;
+		}
+		else if (dealloc == (destructor)mat_dealloc) {
+			source = PyGLM_MAT;
+		}
+		else if (dealloc == (destructor)qua_dealloc) {
+			source = PyGLM_QUA;
+		}
+		else {
+#if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)
+			converted.init(accepted_types, object);
+			source = converted.info == 0 ? NONE : PTI;
+#else
+			source = NONE;
+#endif
+			return;
+		}
+
+		const int type_info = reinterpret_cast<PyGLMTypeObject*>(type)->PTI_info;
+		if ((type_info & accepted_types) != type_info) {
+			source = NONE;
+		}
+	}
+};
+
+#define PyGLM_PTI_InitN(N, o, accepted_types) PyGLMArgument pti ## N(o, accepted_types)
+
+#define PyGLM_PTI_IsNone(N) (pti ## N.source == NONE)
+#define PyGLM_PTI_GetDT(T) (get_PTI_type<T>())
 
 #if !(PyGLM_BUILD & PyGLM_NO_ITER_TYPECHECKING)
-template<typename T>
-static bool get_view_format_equal(char* value) {
-	char& v_char = value[0];
-	if (v_char == 'f') {
-		return std::is_same<T, float>::value;
-	}
-	if (v_char == 'd') {
-		return std::is_same<T, double>::value;
-	}
-	if (v_char == 'b') {
-		return std::is_same<T, std::int8_t>::value;
-	}
-	if (v_char == 'B') {
-		return std::is_same<T, std::uint8_t>::value;
-	}
-	if (v_char == 'h') {
-		return std::is_same<T, std::int16_t>::value;
-	}
-	if (v_char == 'H') {
-		return std::is_same<T, std::uint16_t>::value;
-	}
-	if (v_char == 'i') {
-		return std::is_same<T, std::int32_t>::value;
-	}
-	if (v_char == 'I') {
-		return std::is_same<T, std::uint32_t>::value;
-	}
-	if (v_char == 'q') {
-		return std::is_same<T, std::int64_t>::value;
-	}
-	if (v_char == 'Q') {
-		return std::is_same<T, std::uint64_t>::value;
-	}
-	if (v_char == '?') {
-		return std::is_same<T, bool>::value;
-	}
-	return false;
-}
-
-enum SourceType {NONE, PyGLM_VEC, PyGLM_MVEC, PyGLM_MAT, PyGLM_QUA, PTI};
-
-
-
-
-
-
-
-static PyGLMTypeInfo PTI0;
-static SourceType sourceType0;
-
-static PyGLMTypeInfo PTI1;
-static SourceType sourceType1;
-
-static PyGLMTypeInfo PTI2;
-static SourceType sourceType2;
-
-static PyGLMTypeInfo PTI3;
-static SourceType sourceType3;
 
 #ifdef PyGLM_DEBUG
-static PyObject* ARG0 = NULL;
-static PyObject* ARG1 = NULL;
-static PyObject* ARG2 = NULL;
-static PyObject* ARG3 = NULL;
-
-static bool ARGUSED = true;
-#endif
-
-#ifdef PyGLM_DEBUG
-#define PyGLM_PTI_InitN(N, o, accepted_types) \
-	if (o->ob_type->tp_dealloc == (destructor)vec_dealloc){if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_VEC;} else {sourceType ## N = NONE;}}\
-	else if (o->ob_type->tp_dealloc == (destructor)mat_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_MAT;} else {sourceType ## N = NONE;}} \
-	else if (o->ob_type->tp_dealloc == (destructor)qua_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_QUA;} else {sourceType ## N = NONE;}}\
-	else if (o->ob_type->tp_dealloc == (destructor)mvec_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_MVEC;} else {sourceType ## N = NONE;}}\
-	else { PTI ## N = PyGLMTypeInfo(accepted_types, o); if (PTI ## N.info == 0) sourceType ## N = NONE; else sourceType ## N = PTI;};\
-	if (N == 0 && !ARGUSED) throw; ARG ## N = o; if (N == 0 && sourceType ## N != NONE) {ARGUSED = false;};
-
-static bool PyGLM_PTI_DEBUG_EQ_FUNC(PyObject* o, PyObject* arg) {
-	if (o != arg) {
-		throw;
-	}
-	return false;
-}
-
-static inline bool set_ARGUSED() {
-	ARGUSED = true;
-	return ARGUSED;
-}
-
-#define PyGLM_PTI_DEBUG_EQ(N, o) (set_ARGUSED() && PyGLM_PTI_DEBUG_EQ_FUNC(o, ARG##N)) ||
-#define PyGLM_PTI_DEBUG_SC(N, o) PyGLM_PTI_DEBUG_EQ_FUNC(o, ARG##N)
-
-#define PyGLM_PTI_IsVec(N) ((ARGUSED = true) && (sourceType ## N == PyGLM_VEC || sourceType ## N == PyGLM_MVEC || sourceType ## N == PTI && PTI ## N.isVec))
-
-#define PyGLM_PTI_IsMat(N) ((ARGUSED = true) && (sourceType ## N == PyGLM_MAT || sourceType ## N == PTI && PTI ## N.isMat))
-
-#define PyGLM_PTI_IsQua(N) ((ARGUSED = true) && (sourceType ## N == PyGLM_QUA || sourceType ## N == PTI && PTI ## N.isQua))
-
-#define PyGLM_PTI_IsNone(N) ((ARGUSED = true) && sourceType ## N == NONE)
+#define PyGLM_PTI_DEBUG_EQ(N, o) (assert(pti ## N.argument == (o)), false) ||
 #else
-#define PyGLM_PTI_InitN(N, o, accepted_types) \
-	if (o->ob_type->tp_dealloc == (destructor)vec_dealloc){if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_VEC;} else {sourceType ## N = NONE;}}\
-	else if (o->ob_type->tp_dealloc == (destructor)mat_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_MAT;} else {sourceType ## N = NONE;}} \
-	else if (o->ob_type->tp_dealloc == (destructor)qua_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_QUA;} else {sourceType ## N = NONE;}}\
-	else if (o->ob_type->tp_dealloc == (destructor)mvec_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_MVEC;} else {sourceType ## N = NONE;}}\
-	else { PTI ## N.init(accepted_types, o); if (PTI ## N.info == 0) sourceType ## N = NONE; else sourceType ## N = PTI;}
-
 #define PyGLM_PTI_DEBUG_EQ(N, o)
-#define PyGLM_PTI_DEBUG_SC(N, o)
-
-#define PyGLM_PTI_IsVec(N) (sourceType ## N == PyGLM_VEC || sourceType ## N == PyGLM_MVEC || (sourceType ## N == PTI && PTI ## N.isVec))
-
-#define PyGLM_PTI_IsMat(N) (sourceType ## N == PyGLM_MAT || (sourceType ## N == PTI && PTI ## N.isMat))
-
-#define PyGLM_PTI_IsQua(N) (sourceType ## N == PyGLM_QUA || (sourceType ## N == PTI && PTI ## N.isQua))
-
-#define PyGLM_PTI_IsNone(N) (sourceType ## N == NONE)
 #endif
 
-#define PyGLM_PTI_GetDT(T) (get_PTI_type<T>())
+#define PyGLM_PTI_IsVec(N) (pti ## N.source == PyGLM_VEC || pti ## N.source == PyGLM_MVEC || (pti ## N.source == PTI && pti ## N.converted.isVec))
+#define PyGLM_PTI_IsMat(N) (pti ## N.source == PyGLM_MAT || (pti ## N.source == PTI && pti ## N.converted.isMat))
+#define PyGLM_PTI_IsQua(N) (pti ## N.source == PyGLM_QUA || (pti ## N.source == PTI && pti ## N.converted.isQua))
 
+#define PyGLM_Vec_PTI_CheckN(N, L, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Vec_CheckExact(L, T, o) || (pti ## N.source == PTI && pti ## N.converted.info == get_vec_PTI_info<L, T>()))
+#define PyGLM_Mat_PTI_CheckN(N, C, R, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Mat_CheckExact(C, R, T, o) || (pti ## N.source == PTI && pti ## N.converted.info == get_mat_PTI_info<C, R, T>()))
+#define PyGLM_Qua_PTI_CheckN(N, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Qua_CheckExact(T, o) || (pti ## N.source == PTI && pti ## N.converted.info == get_qua_PTI_info<T>()))
 
-#ifdef PyGLM_DEBUG
-static inline bool assertAndReturn(bool expr) {
-	assert(expr);
-	return expr;
-}
-#define PyGLM_Vec_PTI_CheckN(N, L, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Vec_CheckExact(L, T, o) && assertAndReturn(sourceType ## N == PyGLM_VEC || sourceType ## N == PyGLM_MVEC) || sourceType ## N == PTI && PTI ## N.info == get_vec_PTI_info<L, T>())
-
-#define PyGLM_Mat_PTI_CheckN(N, C, R, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Mat_CheckExact(C, R, T, o) && assertAndReturn(sourceType ## N == PyGLM_MAT) || sourceType ## N == PTI && PTI ## N.info == get_mat_PTI_info<C, R, T>())
-
-#define PyGLM_Qua_PTI_CheckN(N, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Qua_CheckExact(T, o) && assertAndReturn(sourceType ## N == PyGLM_QUA) || sourceType ## N == PTI && PTI ## N.info == get_qua_PTI_info<T>())
-#else
-#define PyGLM_Vec_PTI_CheckN(N, L, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Vec_CheckExact(L, T, o) ||( sourceType ## N == PTI && PTI ## N.info == get_vec_PTI_info<L, T>()))
-
-#define PyGLM_Mat_PTI_CheckN(N, C, R, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Mat_CheckExact(C, R, T, o) || (sourceType ## N == PTI && PTI ## N.info == get_mat_PTI_info<C, R, T>()))
-
-#define PyGLM_Qua_PTI_CheckN(N, T, o) (PyGLM_PTI_DEBUG_EQ(N, o) PyGLM_Qua_CheckExact(T, o) || (sourceType ## N == PTI && PTI ## N.info == get_qua_PTI_info<T>()))
-#endif
-
-//#define PyGLM_Vec_PTI_CheckN(L, T, o, N) (PTI ## N = PyGLMTypeInfo(PyGLM_T_ANY_VEC | PyGLM_SHAPE_ ## L | PyGLM_DT_ ## T,o), sourceType ## N = PTI, PTI ## N.info == (PyGLM_T_VEC | PyGLM_SHAPE_ ## L | PyGLM_DT_ ## T))
-
-//#define PyGLM_Vec_CheckN(L, T, o, N) ((PyObject_TypeCheck(o, UNBRACKET (PyGLM_VEC_TYPE<L, T>())) && (sourceType ## N = NORMAL)) || (Py_TYPE(o) == PyGLM_MVEC_TYPE<L, T>() && (sourceType ## N = MVEC)) || (PyGLM_GET_TYPE(o) == PyGLM_TYPE_UNKNOWN) && PyGLM_Vec_PTI_CheckN(L, T, o, N))
+#define PyGLM_Vec_PTI_GetN(N, L, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) pti ## N.source == PyGLM_VEC) ? PyGLM_snapshot((vec<L,T>*)o) : (pti ## N.source == PyGLM_MVEC) ? PyGLM_snapshot((mvec<L,T>*)o) : pti ## N.converted.getVec<L, T>())
+#define PyGLM_Mat_PTI_GetN(N, C, R, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) pti ## N.source == PTI) ? pti ## N.converted.getMat<C, R, T>() : PyGLM_snapshot((mat<C, R, T>*)o))
+#define PyGLM_Qua_PTI_GetN(N, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) pti ## N.source == PTI) ? pti ## N.converted.getQua<T>() : PyGLM_snapshot((qua<T>*)o))
 
 #define PyGLM_Vec_Check PyGLM_Vec_CheckExact
-
 #define PyGLM_Vec_Check_IgnoreType PyGLM_Vec_CheckExact
-
-#define PyGLM_Vec_PTI_GetN(N, L, T, o)  ((PyGLM_PTI_DEBUG_EQ(N, o) sourceType ## N == PyGLM_VEC) ? ((vec<L,T>*)o)->super_type : (sourceType ## N == PyGLM_MVEC) ? *((mvec<L,T>*)o)->super_type : PTI ## N.getVec<L, T>())
-
-
-//#define PyGLM_Qua_PTI_CheckN(T, o, N) (PTI ## N = PyGLMTypeInfo(PyGLM_T_QUA | PyGLM_DT_ ## T,o), sourceType ## N = PTI, PTI ## N.info == (PyGLM_T_QUA | PyGLM_DT_ ## T))
-
-#define PyGLM_Qua_CheckN(T, o, N) ((PyObject_TypeCheck(o, UNBRACKET (PyGLM_QUA_TYPE<T>())) && (sourceType ## N = NORMAL)) || (PyGLM_GET_TYPE(o) == PyGLM_TYPE_UNKNOWN) && PyGLM_Qua_PTI_CheckN(T, o, N))
-
+#define PyGLM_Mat_Check PyGLM_Mat_CheckExact
 #define PyGLM_Qua_Check PyGLM_Qua_CheckExact
 
-#define PyGLM_Qua_PTI_GetN(N, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) sourceType ## N == PTI) ? PTI ## N.getQua<T>() : ((qua<T>*)o)->super_type)
-
-
-//#define PyGLM_Mat_PTI_CheckN(C, R, DT, o, N) (PTI ## N = PyGLMTypeInfo(PyGLM_T_MAT | PyGLM_SHAPE_ ## C ## x ## R | DT,o), sourceType ## N = PTI, PTI ## N.info == (PyGLM_T_MAT | PyGLM_SHAPE_ ## C ## x ## R | DT))
-
-#define PyGLM_Mat_CheckN(C, R, T, o, N) ((PyObject_TypeCheck(o, UNBRACKET (PyGLM_MAT_TYPE<C, R, T>())) && (sourceType ## N = NORMAL)) || (PyGLM_GET_TYPE(o) == PyGLM_TYPE_UNKNOWN) && PyGLM_Mat_PTI_CheckN(C, R, PTI##N.getDT<T>(), o, N))
-
-#define PyGLM_Mat_Check PyGLM_Mat_CheckExact
-
-#define PyGLM_Mat_PTI_GetN(N, C, R, T, o) ((PyGLM_PTI_DEBUG_EQ(N, o) sourceType ## N == PTI) ? PTI ## N.getMat<C, R, T>() : ((mat<C, R, T>*)o)->super_type) 
-
-
 #else
-enum SourceType { NONE, PyGLM_VEC, PyGLM_MVEC, PyGLM_MAT, PyGLM_QUA };
-static SourceType sourceType0;
 
-static SourceType sourceType1;
-
-static SourceType sourceType2;
-
-static SourceType sourceType3;
-
-#define PyGLM_PTI_InitN(N, o, accepted_types) \
-	if (o->ob_type->tp_dealloc == (destructor)vec_dealloc){if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_VEC;} else {sourceType ## N = NONE;}}\
-	else if (o->ob_type->tp_dealloc == (destructor)mat_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_MAT;} else {sourceType ## N = NONE;}} \
-	else if (o->ob_type->tp_dealloc == (destructor)qua_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_QUA;} else {sourceType ## N = NONE;}}\
-	else if (o->ob_type->tp_dealloc == (destructor)mvec_dealloc) {if (GET_PTI_COMPATIBLE_SIMPLE(o, accepted_types)) {sourceType ## N = PyGLM_MVEC;} else {sourceType ## N = NONE;}}\
-	else sourceType ## N = NONE;
-
+#define PyGLM_PTI_IsVec(N) (pti ## N.source == PyGLM_VEC || pti ## N.source == PyGLM_MVEC)
+#define PyGLM_PTI_IsMat(N) (pti ## N.source == PyGLM_MAT)
+#define PyGLM_PTI_IsQua(N) (pti ## N.source == PyGLM_QUA)
 
 #define PyGLM_Vec_PTI_CheckN(N, L, T, o) PyGLM_Vec_CheckExact(L, T, o)
-
 #define PyGLM_Mat_PTI_CheckN(N, C, R, T, o) PyGLM_Mat_CheckExact(C, R, T, o)
-
 #define PyGLM_Qua_PTI_CheckN(N, T, o) PyGLM_Qua_CheckExact(T, o)
 
-
-#define PyGLM_Vec_PTI_GetN(N, L, T, o)  ((sourceType ## N == PyGLM_VEC) ? ((vec<L,T>*)o)->super_type : *((mvec<L,T>*)o)->super_type)
-
-#define PyGLM_Mat_PTI_GetN(N, C, R, T, o) (((mat<C, R, T>*)o)->super_type) 
-
-#define PyGLM_Qua_PTI_GetN(N, T, o) (((qua<T>*)o)->super_type)
-
+#define PyGLM_Vec_PTI_GetN(N, L, T, o) ((pti ## N.source == PyGLM_VEC) ? PyGLM_snapshot((vec<L,T>*)o) : PyGLM_snapshot((mvec<L,T>*)o))
+#define PyGLM_Mat_PTI_GetN(N, C, R, T, o) PyGLM_snapshot((mat<C, R, T>*)o)
+#define PyGLM_Qua_PTI_GetN(N, T, o) PyGLM_snapshot((qua<T>*)o)
 
 #define PyGLM_Vec_Check(L, T, o) (PyObject_TypeCheck(o, UNBRACKET (PyGLM_VEC_TYPE<L, T>())) || Py_TYPE(o) == PyGLM_MVEC_TYPE<L, T>())
-
 #define PyGLM_Vec_Check_IgnoreType PyGLM_Vec_Check
-
+#define PyGLM_Mat_Check(C, R, T, o) PyObject_TypeCheck(o, UNBRACKET (PyGLM_MAT_TYPE<C, R, T>()))
 #define PyGLM_Qua_Check(T, o) (PyObject_TypeCheck(o, UNBRACKET (PyGLM_QUA_TYPE<T>())))
 
-#define PyGLM_Mat_Check(C, R, T, o) PyObject_TypeCheck(o, UNBRACKET (PyGLM_MAT_TYPE<C, R, T>()))
-
-
-#define PyGLM_PTI_IsVec(N) (sourceType ## N == PyGLM_VEC || sourceType ## N == PyGLM_MVEC)
-
-#define PyGLM_PTI_IsMat(N) (sourceType ## N == PyGLM_MAT)
-
-#define PyGLM_PTI_IsQua(N) (sourceType ## N == PyGLM_QUA)
-
-#define PyGLM_PTI_IsNone(N) (sourceType ## N == NONE)
-
-#define PyGLM_PTI_GetDT(T) (get_PTI_type<T>())
 #endif
 
 #define PyGLM_PTI_Init0(o, accepted_types) PyGLM_PTI_InitN(0, o, accepted_types)

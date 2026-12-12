@@ -1,25 +1,33 @@
 #pragma once
 
 #include "../compiler_setup.h"
+#include "owned_ref.h"
 
 static PyObject* PyGLM_GetNumber(PyObject* arg) {
-	PyNumberMethods* methods = Py_TYPE(arg)->tp_as_number;
-	if (methods->nb_index != NULL) {
+	PyTypeObject* type = Py_TYPE(arg);
+#if PY_VERSION_HEX >= 0x030A0000
+	const bool supports_float = PyType_GetSlot(type, Py_nb_float) != NULL;
+	const bool supports_int = PyType_GetSlot(type, Py_nb_int) != NULL;
+#else
+	// Python 3.9 only exposes slots of heap types through PyType_GetSlot.
+	const bool supports_float = type->tp_as_number && type->tp_as_number->nb_float;
+	const bool supports_int = type->tp_as_number && type->tp_as_number->nb_int;
+#endif
+	if (PyIndex_Check(arg)) {
 		PyObject* index = PyNumber_Index(arg);
-		if (index != NULL || !PyErr_ExceptionMatches(PyExc_TypeError) ||
-			(methods->nb_float == NULL && methods->nb_int == NULL)) {
+		if (index != NULL || !PyErr_ExceptionMatches(PyExc_TypeError) || (!supports_float && !supports_int)) {
 			return index;
 		}
 		// Types such as NumPy arrays only support indexing for certain values.
 		PyErr_Clear();
 	}
-	if (methods->nb_float != NULL) {
+	if (supports_float) {
 		return PyNumber_Float(arg);
 	}
-	if (methods->nb_int != NULL) {
+	if (supports_int) {
 		return PyNumber_Long(arg);
 	}
-	PyErr_SetString(PyExc_Exception, "invalid getnumber request (this should not occur)");
+	PyErr_SetString(PyExc_TypeError, "object does not support a numeric conversion");
 	return NULL;
 }
 
@@ -69,7 +77,7 @@ static int PyLong_Sign(PyObject* arg) {
 	return glm::sign(l);
 }
 
-#define PyGLM_COULD_BE_NUMBER(arg) (Py_TYPE(arg)->tp_as_number != NULL && (arg->ob_type->tp_as_number->nb_index != NULL || arg->ob_type->tp_as_number->nb_int != NULL || arg->ob_type->tp_as_number->nb_float != NULL))
+#define PyGLM_COULD_BE_NUMBER(arg) PyNumber_Check(arg)
 
 #define PyGLM_Number_Check(arg) (PyFloat_Check(arg) || PyLong_Check(arg) || PyBool_Check(arg) || (PyGLM_COULD_BE_NUMBER(arg) &&PyGLM_TestNumber(arg)))
 
@@ -142,6 +150,7 @@ static double PyGLM_Number_AsDouble(PyObject* arg) {
 	}
 	if (PyNumber_Check(arg)) {
 		PyObject* num = PyGLM_GetNumber(arg);
+		if (num == NULL) return 0;
 		double d = PyGLM_Number_AsDouble(num);
 		Py_DECREF(num);
 		return d;
@@ -162,6 +171,7 @@ static long PyGLM_Number_AsLong(PyObject* arg) {
 	}
 	if (PyNumber_Check(arg)) {
 		PyObject* num = PyGLM_GetNumber(arg);
+		if (num == NULL) return 0;
 		long l = PyGLM_Number_AsLong(num);
 		Py_DECREF(num);
 		return l;
@@ -182,6 +192,7 @@ static unsigned long PyGLM_Number_AsUnsignedLong(PyObject* arg) {
 	}
 	if (PyNumber_Check(arg)) {
 		PyObject* num = PyGLM_GetNumber(arg);
+		if (num == NULL) return 0;
 		unsigned long l = PyGLM_Number_AsUnsignedLong(num);
 		Py_DECREF(num);
 		return l;
@@ -202,6 +213,7 @@ static long long PyGLM_Number_AsLongLong(PyObject* arg) {
 	}
 	if (PyNumber_Check(arg)) {
 		PyObject* num = PyGLM_GetNumber(arg);
+		if (num == NULL) return 0;
 		long long l = PyGLM_Number_AsLongLong(num);
 		Py_DECREF(num);
 		return l;
@@ -222,6 +234,7 @@ static unsigned long long PyGLM_Number_AsUnsignedLongLong(PyObject* arg) {
 	}
 	if (PyNumber_Check(arg)) {
 		PyObject* num = PyGLM_GetNumber(arg);
+		if (num == NULL) return 0;
 		unsigned long long l = PyGLM_Number_AsUnsignedLongLong(num);
 		Py_DECREF(num);
 		return l;
@@ -242,6 +255,7 @@ static bool PyGLM_Number_AsBool(PyObject* arg) {
 	}
 	if (PyNumber_Check(arg)) {
 		PyObject* num = PyGLM_GetNumber(arg);
+		if (num == NULL) return 0;
 		bool b = PyGLM_Number_AsBool(num);
 		Py_DECREF(num);
 		return b;
@@ -262,6 +276,7 @@ static float PyGLM_Number_AsFloat(PyObject* arg) {
 	}
 	if (PyNumber_Check(arg)) {
 		PyObject* num = PyGLM_GetNumber(arg);
+		if (num == NULL) return 0;
 		float f = PyGLM_Number_AsFloat(num);
 		Py_DECREF(num);
 		return f;
@@ -295,6 +310,26 @@ static T PyGLM_Number_FromPyObject(PyObject* value) {
 	}
 	PyErr_SetString(PyExc_Exception, "supplied argument is not a number (this should not occur)");
 	return (T)0;
+}
+
+template<typename T>
+static bool PyGLM_read_ctypes_scalar(PyObject* scalar, T& result, PyTypeObject* scalarType = NULL) {
+	PyGLMOwnedRef value;
+	if (scalarType != NULL && Py_TYPE(scalar) != scalarType) {
+		// Read the stored value even if a subclass overrides the value property.
+		PyObject* base = (PyObject*)scalarType;
+		const PyGLMOwnedRef descriptor(PyObject_GetAttrString(base, "value"));
+		if (!descriptor) return false;
+		value.reset(PyObject_CallMethod(descriptor.get(), "__get__", "OO", scalar, base));
+	}
+	else {
+		value.reset(PyObject_GetAttrString(scalar, "value"));
+	}
+	if (!value) {
+		return false;
+	}
+	result = PyGLM_Number_FromPyObject<T>(value.get());
+	return !PyErr_Occurred();
 }
 
 template<typename T>

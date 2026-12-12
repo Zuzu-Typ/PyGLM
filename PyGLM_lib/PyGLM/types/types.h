@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../imports.h"
+#include "../locking.h"
 
 // type identifiers
 #define PyGLM_TYPE_UNKNOWN 0
@@ -219,11 +220,6 @@ constexpr char get_format_specifier() {
 //		uint8_t info;
 //};
 
-struct ctypes_helper {
-	PyObject_HEAD
-		void* b_ptr;                /* pointer to memory block */
-};
-
 template<int L, typename T>
 struct vec {
 	PyObject_HEAD
@@ -236,6 +232,7 @@ struct vecIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	vec<L, T>* sequence;
+	PyGLMMutex lock;
 };
 
 struct mvec_helper {
@@ -243,6 +240,8 @@ struct mvec_helper {
 		//uint8_t info;
 	void* super_type;
 	PyObject* master;
+	Py_ssize_t exports;
+	PyGLMMutex lock;
 };
 
 template<int L, typename T>
@@ -251,13 +250,37 @@ struct mvec {
 		//uint8_t info;
 	glm::vec<L, T>* super_type;
 	PyObject* master;
+	Py_ssize_t exports;
+	PyGLMMutex lock;
 };
+
+class PyGLMViewLock {
+	const PyGLMLock binding;
+	const PyGLMObjectLock owner;
+
+public:
+	template<typename View>
+	explicit PyGLMViewLock(View* view) : binding(view->lock), owner(view->master) {}
+};
+
+template<int L, typename T>
+static glm::vec<L, T> PyGLM_snapshot(mvec<L, T>* view) {
+	const PyGLMViewLock guard(view);
+	return *view->super_type;
+}
+
+template<int L, typename T>
+static void PyGLM_store_value(mvec<L, T>* view, const glm::vec<L, T>& value) {
+	const PyGLMViewLock guard(view);
+	*view->super_type = value;
+}
 
 template<int L, typename T>
 struct mvecIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	mvec<L, T>* sequence;
+	PyGLMMutex lock;
 };
 
 template<int C, int R, typename T>
@@ -272,6 +295,7 @@ struct matIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	mat<C, R, T>* sequence;
+	PyGLMMutex lock;
 };
 
 template<typename T>
@@ -286,6 +310,7 @@ struct quaIter {
 	PyObject_VAR_HEAD
 		glm::length_t seq_index;
 	qua<T>* sequence;
+	PyGLMMutex lock;
 };
 
 struct glmArray {
@@ -301,6 +326,15 @@ struct glmArray {
 	PyObject* reference;
 	bool readonly;
 	void* data;
+	PyObject* backing_view;
+	Py_ssize_t exports;
+	PyGLMMutex lock;
+	PyGLMMutex data_lock;
+	PyGLMMutex* shared_data_lock;
+
+	PyGLMMutex& values_lock() {
+		return shared_data_lock ? *shared_data_lock : data_lock;
+	}
 
 	const int getShape() {
 		return static_cast<int>(shape[0]);
@@ -320,13 +354,11 @@ struct glmArray {
 	}
 };
 
-#define PyGLM_ARRAY_OFFSET sizeof(PyObject)
-#define PyGLM_ARRAY_SIZE (sizeof(glmArray) - PyGLM_ARRAY_OFFSET)
-
 struct glmArrayIter {
 	PyObject_VAR_HEAD
 		Py_ssize_t seq_index;
 	glmArray* sequence;
+	PyGLMMutex lock;
 };
 
 
@@ -343,6 +375,7 @@ struct PyGLMTypeObject {
 	int PTI_info;
 
 	PyTypeObject* subtype;
+	PyGetSetDef component_descriptors[5] = {};
 	PyGLMTypeObject(PyTypeObject typeObject, uint8 glmType, uint8 C, uint8 R, Py_ssize_t dtSize, Py_ssize_t itemSize, char format) :
 		PyGLMTypeObject(typeObject, glmType, C, R, dtSize, itemSize, format, (PyTypeObject*)this) {}
 
@@ -350,6 +383,7 @@ struct PyGLMTypeObject {
 		: typeObject(typeObject), glmType(glmType), C(C), R(R), dtSize(dtSize), itemSize(itemSize), format(format), subtype(subtype) {
 
 		if (glmType == PyGLM_TYPE_VEC) {
+			PyGLM_install_vector_descriptors(this->typeObject, component_descriptors);
 			int shape = (C == 1) ? PyGLM_SHAPE_1 : (C == 2) ? PyGLM_SHAPE_2 : (C == 3) ? PyGLM_SHAPE_3 : PyGLM_SHAPE_4;
 
 			int type_info = (format == PyGLM_FS_FLOAT) ? PyGLM_DT_FLOAT :
@@ -404,6 +438,20 @@ struct PyGLMTypeObject {
 		}
 
 		return (out + sizeof(PyObject));
+	}
+
+	bool copyDataOf(PyObject* source, void* dest) {
+		if (glmType == PyGLM_TYPE_MVEC) {
+			auto* view = reinterpret_cast<mvec_helper*>(source);
+			const PyGLMViewLock guard(view);
+			if (view->super_type == NULL) return false;
+			memcpy(dest, view->super_type, itemSize);
+		}
+		else {
+			const PyGLMObjectLock guard(source);
+			memcpy(dest, getDataOf(source), itemSize);
+		}
+		return true;
 	}
 
 	//inline PyTypeObject* typeObjectPointer() {

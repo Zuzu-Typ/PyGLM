@@ -31,21 +31,25 @@ uaddCarry_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(1, glm::uint, arg2) && Py_TYPE(arg3) == &huvec1Type) {
 			glm::uvec1 o = PyGLM_Vec_PTI_Get0(1, glm::uint, arg1);
 			glm::uvec1 o2 = PyGLM_Vec_PTI_Get1(1, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<1, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(2, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(2, glm::uint, arg2) && Py_TYPE(arg3) == &huvec2Type) {
 			glm::uvec2 o = PyGLM_Vec_PTI_Get0(2, glm::uint, arg1);
 			glm::uvec2 o2 = PyGLM_Vec_PTI_Get1(2, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<2, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(3, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(3, glm::uint, arg2) && Py_TYPE(arg3) == &huvec3Type) {
 			glm::uvec3 o = PyGLM_Vec_PTI_Get0(3, glm::uint, arg1);
 			glm::uvec3 o2 = PyGLM_Vec_PTI_Get1(3, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<3, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(4, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(4, glm::uint, arg2) && Py_TYPE(arg3) == &huvec4Type) {
 			glm::uvec4 o = PyGLM_Vec_PTI_Get0(4, glm::uint, arg1);
 			glm::uvec4 o2 = PyGLM_Vec_PTI_Get1(4, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::uaddCarry(o, o2, ((vec<4, glm::uint>*)arg3)->super_type));
 		}
 	}
@@ -80,21 +84,25 @@ usubBorrow_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(1, glm::uint, arg2) && Py_TYPE(arg3) == &huvec1Type) {
 			glm::uvec1 o = PyGLM_Vec_PTI_Get0(1, glm::uint, arg1);
 			glm::uvec1 o2 = PyGLM_Vec_PTI_Get1(1, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<1, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(2, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(2, glm::uint, arg2) && Py_TYPE(arg3) == &huvec2Type) {
 			glm::uvec2 o = PyGLM_Vec_PTI_Get0(2, glm::uint, arg1);
 			glm::uvec2 o2 = PyGLM_Vec_PTI_Get1(2, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<2, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(3, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(3, glm::uint, arg2) && Py_TYPE(arg3) == &huvec3Type) {
 			glm::uvec3 o = PyGLM_Vec_PTI_Get0(3, glm::uint, arg1);
 			glm::uvec3 o2 = PyGLM_Vec_PTI_Get1(3, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<3, glm::uint>*)arg3)->super_type));
 		}
 		if (PyGLM_Vec_PTI_Check0(4, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(4, glm::uint, arg2) && Py_TYPE(arg3) == &huvec4Type) {
 			glm::uvec4 o = PyGLM_Vec_PTI_Get0(4, glm::uint, arg1);
 			glm::uvec4 o2 = PyGLM_Vec_PTI_Get1(4, glm::uint, arg2);
+			const PyGLMObjectLock guard(arg3);
 			return pack_vec(glm::usubBorrow(o, o2, ((vec<4, glm::uint>*)arg3)->super_type));
 		}
 	}
@@ -127,24 +135,28 @@ umulExtended_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(1, glm::uint, arg2) && Py_TYPE(arg3) == &huvec1Type && Py_TYPE(arg4) == &huvec1Type) {
 			glm::uvec1 o = PyGLM_Vec_PTI_Get0(1, glm::uint, arg1);
 			glm::uvec1 o2 = PyGLM_Vec_PTI_Get1(1, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<1, glm::uint>*)arg3)->super_type, ((vec<1, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(2, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(2, glm::uint, arg2) && Py_TYPE(arg3) == &huvec2Type && Py_TYPE(arg4) == &huvec2Type) {
 			glm::uvec2 o = PyGLM_Vec_PTI_Get0(2, glm::uint, arg1);
 			glm::uvec2 o2 = PyGLM_Vec_PTI_Get1(2, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<2, glm::uint>*)arg3)->super_type, ((vec<2, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(3, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(3, glm::uint, arg2) && Py_TYPE(arg3) == &huvec3Type && Py_TYPE(arg4) == &huvec3Type) {
 			glm::uvec3 o = PyGLM_Vec_PTI_Get0(3, glm::uint, arg1);
 			glm::uvec3 o2 = PyGLM_Vec_PTI_Get1(3, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<3, glm::uint>*)arg3)->super_type, ((vec<3, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(4, glm::uint, arg1) && PyGLM_Vec_PTI_Check1(4, glm::uint, arg2) && Py_TYPE(arg3) == &huvec4Type && Py_TYPE(arg4) == &huvec4Type) {
 			glm::uvec4 o = PyGLM_Vec_PTI_Get0(4, glm::uint, arg1);
 			glm::uvec4 o2 = PyGLM_Vec_PTI_Get1(4, glm::uint, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::umulExtended(o, o2, ((vec<4, glm::uint>*)arg3)->super_type, ((vec<4, glm::uint>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
@@ -178,24 +190,28 @@ imulExtended_(PyObject*, PyObject* args) {
 		if (PyGLM_Vec_PTI_Check0(1, int, arg1) && PyGLM_Vec_PTI_Check1(1, int, arg2) && Py_TYPE(arg3) == &hivec1Type && Py_TYPE(arg4) == &hivec1Type) {
 			glm::ivec1 o = PyGLM_Vec_PTI_Get0(1, int, arg1);
 			glm::ivec1 o2 = PyGLM_Vec_PTI_Get1(1, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<1, int>*)arg3)->super_type, ((vec<1, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(2, int, arg1) && PyGLM_Vec_PTI_Check1(2, int, arg2) && Py_TYPE(arg3) == &hivec2Type && Py_TYPE(arg4) == &hivec2Type) {
 			glm::ivec2 o = PyGLM_Vec_PTI_Get0(2, int, arg1);
 			glm::ivec2 o2 = PyGLM_Vec_PTI_Get1(2, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<2, int>*)arg3)->super_type, ((vec<2, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(3, int, arg1) && PyGLM_Vec_PTI_Check1(3, int, arg2) && Py_TYPE(arg3) == &hivec3Type && Py_TYPE(arg4) == &hivec3Type) {
 			glm::ivec3 o = PyGLM_Vec_PTI_Get0(3, int, arg1);
 			glm::ivec3 o2 = PyGLM_Vec_PTI_Get1(3, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<3, int>*)arg3)->super_type, ((vec<3, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
 		if (PyGLM_Vec_PTI_Check0(4, int, arg1) && PyGLM_Vec_PTI_Check1(4, int, arg2) && Py_TYPE(arg3) == &hivec4Type && Py_TYPE(arg4) == &hivec4Type) {
 			glm::ivec4 o = PyGLM_Vec_PTI_Get0(4, int, arg1);
 			glm::ivec4 o2 = PyGLM_Vec_PTI_Get1(4, int, arg2);
+			const PyGLMObjectLockSet<2> guard({{arg3, arg4}});
 			glm::imulExtended(o, o2, ((vec<4, int>*)arg3)->super_type, ((vec<4, int>*)arg4)->super_type);
 			Py_RETURN_NONE;
 		}
@@ -225,16 +241,24 @@ bitfieldExtract_(PyObject*, PyObject* args) {
 		int i = (int)PyLong_AS_LONG(arg2), i2 = (int)PyLong_AS_LONG(arg3);
 		if (PyGLM_Ctypes_Check(arg1)) {
 			if (PyGLM_Ctypes_TypeCheck(arg1, int32)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, int32), i, i2));
+				int32 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint32)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, uint32), i, i2));
+				uint32 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, int64)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, int64), i, i2));
+				int64 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint64)) {
-				return pack(glm::bitfieldExtract(PyGLM_Ctypes_Get(arg1, uint64), i, i2));
+				uint64 number1;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1)) return NULL;
+				return pack(glm::bitfieldExtract(number1, i, i2));
 			}
 		}
 		if (PyLong_Check(arg1)) {
@@ -413,16 +437,28 @@ bitfieldInsert_(PyObject*, PyObject* args) {
 		int i = (int)PyLong_AS_LONG(arg3), i2 = (int)PyLong_AS_LONG(arg4);
 		if (PyGLM_Ctypes_Check(arg1) && PyGLM_Ctypes_Check(arg2)) {
 			if (PyGLM_Ctypes_TypeCheck(arg1, int32) && PyGLM_Ctypes_TypeCheck(arg2, int32)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, int32), PyGLM_Ctypes_Get(arg2, int32), i, i2));
+				int32 number1;
+				int32 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint32) && PyGLM_Ctypes_TypeCheck(arg2, uint32)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, uint32), PyGLM_Ctypes_Get(arg2, uint32), i, i2));
+				uint32 number1;
+				uint32 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, int64) && PyGLM_Ctypes_TypeCheck(arg2, int64)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, int64), PyGLM_Ctypes_Get(arg2, int64), i, i2));
+				int64 number1;
+				int64 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 			if (PyGLM_Ctypes_TypeCheck(arg1, uint64) && PyGLM_Ctypes_TypeCheck(arg2, uint64)) {
-				return pack(glm::bitfieldInsert(PyGLM_Ctypes_Get(arg1, uint64), PyGLM_Ctypes_Get(arg2, uint64), i, i2));
+				uint64 number1;
+				uint64 number2;
+				if (!PyGLM_read_ctypes_scalar(arg1, number1) || !PyGLM_read_ctypes_scalar(arg2, number2)) return NULL;
+				return pack(glm::bitfieldInsert(number1, number2, i, i2));
 			}
 		}
 		if (PyLong_Check(arg1) && PyLong_Check(arg2)) {
@@ -551,16 +587,24 @@ PyDoc_STRVAR(bitfieldReverse_docstr,
 static PyObject* bitfieldReverse_(PyObject*, PyObject* arg) {
 	if (PyGLM_Ctypes_Check(arg)) {
 		if (PyGLM_Ctypes_TypeCheck(arg, int32)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, int32)));
+			int32 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 		if (PyGLM_Ctypes_TypeCheck(arg, uint32)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, uint32)));
+			uint32 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 		if (PyGLM_Ctypes_TypeCheck(arg, int64)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, int64)));
+			int64 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 		if (PyGLM_Ctypes_TypeCheck(arg, uint64)) {
-			return pack(glm::bitfieldReverse(PyGLM_Ctypes_Get(arg, uint64)));
+			uint64 number1;
+			if (!PyGLM_read_ctypes_scalar(arg, number1)) return NULL;
+			return pack(glm::bitfieldReverse(number1));
 		}
 	}
 	if (PyLong_Check(arg)) {
