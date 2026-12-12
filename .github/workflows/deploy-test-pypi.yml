@@ -9,7 +9,7 @@ env:
 
 jobs:
   build_wheels_windows:
-    name: Build wheels on ${{ matrix.os }} (${{ matrix.arch }})
+    name: Build wheels on ${{ matrix.os }} (${{ matrix.arch }}${{ matrix.suffix }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -18,9 +18,18 @@ jobs:
             os: windows-latest
           - arch: ARM64
             os: windows-11-arm
+            skip: 'cp39-win_arm64 cp310-win_arm64'
+          # NumPy has no Windows ARM64 wheels for CPython 3.9 or 3.10.
+          - arch: ARM64
+            os: windows-11-arm
+            suffix: '-cp39-cp310'
+            build: 'cp39-win_arm64 cp310-win_arm64'
         
     env:
       CIBW_ARCHS: ${{matrix.arch}}
+      CIBW_BUILD: ${{ matrix.build || 'cp3*' }}
+      CIBW_SKIP: ${{ matrix.skip }}
+      CIBW_TEST_REQUIRES: ${{ matrix.build && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -40,7 +49,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: artifact-win-${{matrix.arch}}
+          name: artifact-win-${{matrix.arch}}${{ matrix.suffix }}
           path: ./wheelhouse/*.whl
           
   build_wheels_mac:
@@ -75,19 +84,32 @@ jobs:
           path: ./wheelhouse/*.whl
           
   build_wheels_manylinux:
-    name: Build wheels on ${{ matrix.distro }} for ${{ matrix.arch }}
+    name: Build wheels on ${{ matrix.distro }} for ${{ matrix.arch }}${{ matrix.python && format(' ({0})', matrix.python) || '' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        distro: [manylinux2014, manylinux_2_34]
-        arch: [x86_64]
+        arch: [riscv64, armv7l]
+        python: [cp39, cp310, cp311, cp312, cp313, cp314, cp314t, cp315, cp315t]
+        include:
+          - distro: manylinux2014
+            arch: x86_64
+          - distro: manylinux_2_34
+            arch: x86_64
+          - distro: manylinux_2_39
+            arch: riscv64
+            qemu-platform: riscv64
+          - distro: manylinux_2_31
+            arch: armv7l
+            qemu-platform: arm
         
     env:
       CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.distro }}
       CIBW_MANYLINUX_I686_IMAGE: ${{ matrix.distro }}
       CIBW_MANYLINUX_S390X_IMAGE: ${{ matrix.distro }}
-      CIBW_BUILD: cp3*-manylinux*
-      CIBW_TEST_REQUIRES: ${{ matrix.distro == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
+      CIBW_MANYLINUX_RISCV64_IMAGE: manylinux_2_39
+      CIBW_MANYLINUX_ARMV7L_IMAGE: manylinux_2_31
+      CIBW_BUILD: ${{ matrix.python || 'cp3*' }}-manylinux*
+      CIBW_TEST_REQUIRES: ${{ (matrix.distro == 'manylinux2014' || matrix.qemu-platform != '') && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
       CIBW_ARCHS: ${{matrix.arch}}
 
     steps:
@@ -96,8 +118,10 @@ jobs:
             submodules: recursive
 
       - name: Set up QEMU
-        if: ${{ matrix.arch != 'x86_64' }}
+        if: matrix.qemu-platform != ''
         uses: docker/setup-qemu-action@v4
+        with:
+          platforms: ${{ matrix.qemu-platform }}
 
       - uses: actions/setup-python@v7
         name: Install Python
@@ -112,7 +136,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: artifact-${{ matrix.distro }}-${{matrix.arch}}
+          name: artifact-${{ matrix.distro }}-${{ matrix.arch }}${{ matrix.python && format('-{0}', matrix.python) || '' }}
           path: ./wheelhouse/*.whl
 
   build_wheels_pyodide:
@@ -144,14 +168,10 @@ jobs:
       matrix:
         distro: [manylinux2014, manylinux_2_34]
         arch: [aarch64]
-        #include:
-        #  - distro: manylinux_2_31
-        #    arch: armv7l
             
         
     env:
       CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.distro }}
-      CIBW_MANYLINUX_ARMV7L_IMAGE: ${{ matrix.distro }}
       CIBW_BUILD: cp3*-manylinux*
       CIBW_TEST_REQUIRES: ${{ matrix.distro == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
       CIBW_ARCHS: ${{matrix.arch}}
@@ -249,6 +269,36 @@ jobs:
           name: artifact-musllinux-${{matrix.arch}}
           path: ./wheelhouse/*.whl
 
+  build_wheels_android:
+    name: Cross-build wheels for Android ARM64
+    runs-on: ubuntu-latest
+    env:
+      CIBW_ARCHS: arm64_v8a
+      CIBW_BUILD: cp3*-android_arm64_v8a
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Install cibuildwheel
+        run: python -m pip install cibuildwheel==4.3.5
+
+      - name: Build Android wheels
+        run: python -m cibuildwheel --platform android --output-dir wheelhouse
+        env:
+          CIBW_BUILD_FRONTEND: build
+          CIBW_TEST_SKIP: "*-android_arm64_v8a"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: artifact-android-arm64
+          path: wheelhouse/*-android_*_arm64_v8a.whl
+          if-no-files-found: error
+
   build_sdist:
     name: Build source distribution
     runs-on: ubuntu-latest
@@ -274,7 +324,7 @@ jobs:
           path: dist/*.tar.gz
 
   upload_pypi:
-    needs: [build_wheels_windows, build_wheels_mac, build_wheels_manylinux, build_wheels_manylinux_arm, build_wheels_musllinux, build_wheels_musllinux_arm, build_sdist, build_wheels_pyodide]
+    needs: [build_wheels_windows, build_wheels_mac, build_wheels_manylinux, build_wheels_manylinux_arm, build_wheels_musllinux, build_wheels_musllinux_arm, build_sdist, build_wheels_pyodide, build_wheels_android]
     runs-on: ubuntu-latest
     
     #if: github.event_name == 'release' && github.event.action == 'published'
