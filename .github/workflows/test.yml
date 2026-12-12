@@ -4,131 +4,128 @@ on: [push, pull_request, workflow_dispatch]
 
 env:
   CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
+  CIBW_TEST_COMMAND: python "{project}/.github/scripts/run_wheel_tests.py" "{project}/test" -v
 
 jobs:
   test-build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
-          # Restore the commented runners before merging this draft.
           - name: Windows AMD64 CPython 3.9
             os: windows-latest
             platform: windows
             archs: AMD64
             build: cp39-win_amd64
-          # - name: Windows AMD64 CPython 3.10
-          #   os: windows-latest
-          #   platform: windows
-          #   archs: AMD64
-          #   build: cp310-win_amd64
-          # - name: Windows AMD64 CPython 3.11
-          #   os: windows-latest
-          #   platform: windows
-          #   archs: AMD64
-          #   build: cp311-win_amd64
-          # - name: Windows AMD64 CPython 3.12
-          #   os: windows-latest
-          #   platform: windows
-          #   archs: AMD64
-          #   build: cp312-win_amd64
-          # - name: Windows AMD64 CPython 3.13
-          #   os: windows-latest
-          #   platform: windows
-          #   archs: AMD64
-          #   build: cp313-win_amd64
-          # - name: Windows AMD64 CPython 3.14
-          #   os: windows-latest
-          #   platform: windows
-          #   archs: AMD64
-          #   build: cp314-win_amd64
-          # - name: Windows AMD64 CPython 3.14t
-          #   os: windows-latest
-          #   platform: windows
-          #   archs: AMD64
-          #   build: cp314t-win_amd64
-          #   free-threaded: true
-          # - name: Windows AMD64 CPython 3.15
-          #   os: windows-latest
-          #   platform: windows
-          #   archs: AMD64
-          #   build: cp315-win_amd64
+          - name: Windows AMD64 CPython 3.10
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp310-win_amd64
+          - name: Windows AMD64 CPython 3.11
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp311-win_amd64
+          - name: Windows AMD64 CPython 3.12
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp312-win_amd64
+          - name: Windows AMD64 CPython 3.13
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp313-win_amd64
+          - name: Windows AMD64 CPython 3.14
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp314-win_amd64
+          - name: Windows AMD64 CPython 3.14t
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp314t-win_amd64
+          - name: Windows AMD64 CPython 3.15
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+            build: cp315-win_amd64
           - name: Windows AMD64 CPython 3.15t
             os: windows-latest
             platform: windows
             archs: AMD64
             build: cp315t-win_amd64
-            free-threaded: true
-          # - name: Windows ARM64
-          #   os: windows-11-arm
-          #   platform: windows
-          #   archs: ARM64
-          # - name: macOS x86_64
-          #   os: macos-latest
-          #   platform: macos
-          #   archs: x86_64
-          # - name: macOS arm64
-          #   os: macos-latest
-          #   platform: macos
-          #   archs: arm64
-          # - name: manylinux2014 x86_64
-          #   os: ubuntu-latest
-          #   platform: linux
-          #   archs: x86_64
-          #   build: cp315-manylinux*
-          #   manylinux-image: manylinux2014
-          # - name: manylinux_2_34 x86_64
-          #   os: ubuntu-latest
-          #   platform: linux
-          #   archs: x86_64
-          #   build: cp315-manylinux*
-          #   manylinux-image: manylinux_2_34
+          - name: Windows ARM64
+            os: windows-11-arm
+            platform: windows
+            archs: ARM64
+          - name: macOS x86_64
+            os: macos-15-intel
+            platform: macos
+            archs: x86_64
+          - name: macOS arm64
+            os: macos-latest
+            platform: macos
+            archs: arm64
+          - name: manylinux2014 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: "cp315-manylinux* cp31[45]t-manylinux*"
+            manylinux-image: manylinux2014
+          - name: manylinux_2_34 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315-manylinux*
+            manylinux-image: manylinux_2_34
           - name: manylinux_2_34 x86_64 CPython 3.14t
             os: ubuntu-latest
             platform: linux
             archs: x86_64
             build: cp314t-manylinux_x86_64
-            free-threaded: true
             manylinux-image: manylinux_2_34
           - name: manylinux_2_34 x86_64 CPython 3.15t
             os: ubuntu-latest
             platform: linux
             archs: x86_64
             build: cp315t-manylinux_x86_64
-            free-threaded: true
             manylinux-image: manylinux_2_34
-          # - name: musllinux_1_2 x86_64
-          #   os: ubuntu-latest
-          #   platform: linux
-          #   archs: x86_64
-          #   build: cp315-musllinux*
-          # - name: manylinux2014 aarch64
-          #   os: ubuntu-24.04-arm
-          #   platform: linux
-          #   archs: aarch64
-          #   build: cp315-manylinux*
-          #   manylinux-image: manylinux2014
-          # - name: manylinux_2_34 aarch64
-          #   os: ubuntu-24.04-arm
-          #   platform: linux
-          #   archs: aarch64
-          #   build: cp315-manylinux*
-          #   manylinux-image: manylinux_2_34
-          # - name: musllinux_1_2 aarch64
-          #   os: ubuntu-24.04-arm
-          #   platform: linux
-          #   archs: aarch64
-          #   build: cp315-musllinux*
-          # - name: Pyodide wasm32
-          #   os: ubuntu-latest
-          #   platform: pyodide
-          #   archs: wasm32
+          - name: musllinux_1_2 x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: "cp315-musllinux* cp31[45]t-musllinux*"
+          - name: manylinux2014 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: "cp315-manylinux* cp31[45]t-manylinux*"
+            manylinux-image: manylinux2014
+          - name: manylinux_2_34 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: "cp315-manylinux* cp31[45]t-manylinux*"
+            manylinux-image: manylinux_2_34
+          - name: musllinux_1_2 aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+            build: "cp315-musllinux* cp31[45]t-musllinux*"
+          - name: Pyodide wasm32
+            os: ubuntu-latest
+            platform: pyodide
+            archs: wasm32
+            build: "*-pyodide_wasm32"
 
     env:
       CIBW_ARCHS: ${{ matrix.archs }}
-      CIBW_BUILD: ${{ matrix.build || 'cp315-*' }}
-      CIBW_TEST_COMMAND: ${{ matrix.free-threaded && 'python -X gil=0 -m pytest "{project}/test" -v' || 'python -m pytest "{project}/test" -v' }}
+      CIBW_BUILD: ${{ matrix.build || 'cp315-* cp31[45]t-*' }}
       CIBW_TEST_REQUIRES: ${{ matrix.manylinux-image == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
 
     steps:
@@ -159,8 +156,13 @@ jobs:
           CIBW_TEST_COMMAND: python -m pytest test -v
           CIBW_TEST_SOURCES: test
 
-      - name: Build source distribution
+      - name: Build and test source distribution
         if: matrix.name == 'manylinux_2_34 x86_64'
         run: |
           python -m pip install build
-          python -m build --sdist
+          python -m build --sdist --outdir "$RUNNER_TEMP/sdist"
+          python -m venv "$RUNNER_TEMP/sdist-venv"
+          test_python="$RUNNER_TEMP/sdist-venv/bin/python"
+          "$test_python" -m pip install "$RUNNER_TEMP"/sdist/pyglm-*.tar.gz pytest mypy==1.17.1 numpy
+          cd "$RUNNER_TEMP"
+          "$test_python" "$GITHUB_WORKSPACE/.github/scripts/run_wheel_tests.py" "$GITHUB_WORKSPACE/test" -v

@@ -45,7 +45,8 @@ except ImportError:
 
 PyGLM can run with the GIL disabled on free\-threaded CPython\.
 Synchronize raw access through `memoryview`, NumPy views, and ctypes pointers with concurrent PyGLM access to the same storage\.
-Use a shared lock when a sequence of operations needs to see a consistent set of values\.
+When threads share a mutable object, use a shared lock around compound updates such as `+=`\.
+Use that lock when a sequence of operations needs a consistent set of values or when a view can be rebound during an operation\.
 
 ### Using PyGLM  
 PyGLM's syntax is very similar to the original GLM's syntax\.  

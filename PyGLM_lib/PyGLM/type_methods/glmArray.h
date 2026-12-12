@@ -78,6 +78,16 @@ static PyObject* glmArray_snapshot_operand(PyObject* source) {
 	return reinterpret_cast<PyObject*>(view);
 }
 
+static bool glmArray_builtin_float_operand(PyObject* operand) {
+	if (PyFloat_CheckExact(operand) || PyBool_Check(operand)) return true;
+	if (!PyLong_CheckExact(operand)) return false;
+
+	// Larger integers can emit an overflow warning during conversion.
+	int overflow;
+	PyLong_AsLongLongAndOverflow(operand, &overflow);
+	return overflow == 0;
+}
+
 template<typename Operator, Operator operation, bool float_division_warning, typename... ExtraArgs>
 static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, ExtraArgs... extra) {
 	auto* lhs = PyObject_TypeCheck(left, &glmArrayType) ? reinterpret_cast<glmArray*>(left) : NULL;
@@ -106,16 +116,27 @@ static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, Ext
 		return operation(lhs_copy.get(), rhs_copy.get(), extra...);
 	}
 
-	// Mixed operands can call Python numeric conversion. Native GLM operands
-	// also need a snapshot because the calculations read their storage directly.
-	if (lhs != NULL || rhs != NULL) {
-		PyGLMOwnedRef lhs_copy(lhs != NULL ? glmArray_snapshot_array(lhs) : glmArray_snapshot_operand(left));
-		if (!lhs_copy) return NULL;
-		PyGLMOwnedRef rhs_copy(rhs != NULL ? glmArray_snapshot_array(rhs) : glmArray_snapshot_operand(right));
-		if (!rhs_copy) return NULL;
-		return operation(lhs_copy.get(), rhs_copy.get(), extra...);
+	if (lhs == NULL && rhs == NULL) return operation(left, right, extra...);
+
+	// Built-in scalars with callback-free conversions can use the live array
+	// under a lock, just like entirely native array-to-array arithmetic.
+	auto* array = lhs != NULL ? lhs : rhs;
+	PyObject* other = lhs != NULL ? right : left;
+	if (!float_division_warning && glmArray_builtin_float_operand(other)) {
+		const PyGLMLock layout(array->lock);
+		if (array->format == 'f' || array->format == 'd') {
+			const PyGLMObjectLock values(array->values_owner());
+			return operation(left, right, extra...);
+		}
 	}
-	return operation(left, right, extra...);
+
+	// Python numeric conversions may reenter PyGLM. Copy the native values
+	// before allowing a callback to access or replace the original storage.
+	PyGLMOwnedRef lhs_copy(lhs != NULL ? glmArray_snapshot_array(lhs) : glmArray_snapshot_operand(left));
+	if (!lhs_copy) return NULL;
+	PyGLMOwnedRef rhs_copy(rhs != NULL ? glmArray_snapshot_array(rhs) : glmArray_snapshot_operand(right));
+	if (!rhs_copy) return NULL;
+	return operation(lhs_copy.get(), rhs_copy.get(), extra...);
 }
 
 // Commit a fully prepared array in one step. The temporary then owns the old
@@ -5610,7 +5631,10 @@ static T modT(T a, T b) {
 
 template<typename T>
 static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2) {
-	glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
+	if (PyErr_Occurred()) return NULL;
+	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
+	if (!result) return NULL;
+	auto* outArray = reinterpret_cast<glmArray*>(result.get());
 	outArray->dtSize = arr1->dtSize;
 	outArray->format = arr1->format;
 	outArray->itemCount = arr1->itemCount;
@@ -5636,9 +5660,7 @@ static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2) {
 
 	outArray->data = PyMem_Malloc(outArray->nBytes);
 	if (outArray->data == NULL) {
-		Py_DECREF(outArray);
-		PyErr_SetString(PyExc_MemoryError, "Out of memory.");
-		return NULL;
+		return PyErr_NoMemory();
 	}
 
 	T* arr1DataPtr = (T*)arr1->data;
@@ -5658,18 +5680,22 @@ static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2) {
 
 			if (b == (T)0) {
 				PyGLM_ZERO_DIVISION_ERROR_T(T);
+				if (PyErr_Occurred()) return NULL;
 			}
 
 			outArrayDataPtr[outArrayIndex++] = modT(arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)], b);
 		}
 	}
 
-	return (PyObject*)outArray;
+	return result.release();
 }
 
 template<typename T>
 static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
-	glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
+	if (PyErr_Occurred()) return NULL;
+	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
+	if (!result) return NULL;
+	auto* outArray = reinterpret_cast<glmArray*>(result.get());
 	outArray->dtSize = arr->dtSize;
 	outArray->format = arr->format;
 	outArray->itemCount = arr->itemCount;
@@ -5696,9 +5722,7 @@ static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 
 	outArray->data = PyMem_Malloc(outArray->nBytes);
 	if (outArray->data == NULL) {
-		Py_DECREF(outArray);
-		PyErr_SetString(PyExc_MemoryError, "Out of memory.");
-		return NULL;
+		return PyErr_NoMemory();
 	}
 
 	T* arrDataPtr = (T*)arr->data;
@@ -5716,18 +5740,22 @@ static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 
 			if (b == (T)0) {
 				PyGLM_ZERO_DIVISION_ERROR_T(T);
+				if (PyErr_Occurred()) return NULL;
 			}
 
 			outArrayDataPtr[outArrayIndex++] = modT(arrDataPtr[i * arrRatio + (j % arrRatio)], b);
 		}
 	}
 
-	return (PyObject*)outArray;
+	return result.release();
 }
 
 template<typename T>
 static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
-	glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
+	if (PyErr_Occurred()) return NULL;
+	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
+	if (!result) return NULL;
+	auto* outArray = reinterpret_cast<glmArray*>(result.get());
 	outArray->dtSize = arr->dtSize;
 	outArray->format = arr->format;
 	outArray->itemCount = arr->itemCount;
@@ -5754,9 +5782,7 @@ static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 
 	outArray->data = PyMem_Malloc(outArray->nBytes);
 	if (outArray->data == NULL) {
-		Py_DECREF(outArray);
-		PyErr_SetString(PyExc_MemoryError, "Out of memory.");
-		return NULL;
+		return PyErr_NoMemory();
 	}
 
 	T* arrDataPtr = (T*)arr->data;
@@ -5774,13 +5800,14 @@ static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 			
 			if (b == (T)0) {
 				PyGLM_ZERO_DIVISION_ERROR_T(T);
+				if (PyErr_Occurred()) return NULL;
 			}
 
 			outArrayDataPtr[outArrayIndex++] = modT(o[j % o_size], b);
 		}
 	}
 
-	return (PyObject*)outArray;
+	return result.release();
 }
 
 static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2) {
@@ -8437,7 +8464,10 @@ static PyObject* glmArray_or(PyObject* obj1, PyObject* obj2) {
 
 template<typename T>
 static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2) {
-	glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
+	if (PyErr_Occurred()) return NULL;
+	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
+	if (!result) return NULL;
+	auto* outArray = reinterpret_cast<glmArray*>(result.get());
 	outArray->dtSize = arr1->dtSize;
 	outArray->format = arr1->format;
 	outArray->itemCount = arr1->itemCount;
@@ -8463,9 +8493,7 @@ static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2) {
 
 	outArray->data = PyMem_Malloc(outArray->nBytes);
 	if (outArray->data == NULL) {
-		Py_DECREF(outArray);
-		PyErr_SetString(PyExc_MemoryError, "Out of memory.");
-		return NULL;
+		return PyErr_NoMemory();
 	}
 
 	T* arr1DataPtr = (T*)arr1->data;
@@ -8485,18 +8513,22 @@ static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2) {
 
 			if (b == (T)0) {
 				PyGLM_ZERO_DIVISION_ERROR_T(T);
+				if (PyErr_Occurred()) return NULL;
 			}
 
 			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] / b;
 		}
 	}
 
-	return (PyObject*)outArray;
+	return result.release();
 }
 
 template<typename T>
 static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
-	glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
+	if (PyErr_Occurred()) return NULL;
+	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
+	if (!result) return NULL;
+	auto* outArray = reinterpret_cast<glmArray*>(result.get());
 	outArray->dtSize = arr->dtSize;
 	outArray->format = arr->format;
 	outArray->itemCount = arr->itemCount;
@@ -8523,9 +8555,7 @@ static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 
 	outArray->data = PyMem_Malloc(outArray->nBytes);
 	if (outArray->data == NULL) {
-		Py_DECREF(outArray);
-		PyErr_SetString(PyExc_MemoryError, "Out of memory.");
-		return NULL;
+		return PyErr_NoMemory();
 	}
 
 	T* arrDataPtr = (T*)arr->data;
@@ -8543,18 +8573,22 @@ static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 
 			if (b == (T)0) {
 				PyGLM_ZERO_DIVISION_ERROR_T(T);
+				if (PyErr_Occurred()) return NULL;
 			}
 
 			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] / b;
 		}
 	}
 
-	return (PyObject*)outArray;
+	return result.release();
 }
 
 template<typename T>
 static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
-	glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
+	if (PyErr_Occurred()) return NULL;
+	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
+	if (!result) return NULL;
+	auto* outArray = reinterpret_cast<glmArray*>(result.get());
 	outArray->dtSize = arr->dtSize;
 	outArray->format = arr->format;
 	outArray->itemCount = arr->itemCount;
@@ -8581,9 +8615,7 @@ static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 
 	outArray->data = PyMem_Malloc(outArray->nBytes);
 	if (outArray->data == NULL) {
-		Py_DECREF(outArray);
-		PyErr_SetString(PyExc_MemoryError, "Out of memory.");
-		return NULL;
+		return PyErr_NoMemory();
 	}
 
 	T* arrDataPtr = (T*)arr->data;
@@ -8601,13 +8633,14 @@ static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 			
 			if (b == (T)0) {
 				PyGLM_ZERO_DIVISION_ERROR_T(T);
+				if (PyErr_Occurred()) return NULL;
 			}
 
 			outArrayDataPtr[outArrayIndex++] = o[j % o_size] / b;
 		}
 	}
 
-	return (PyObject*)outArray;
+	return result.release();
 }
 
 static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2) {

@@ -1,6 +1,7 @@
 """Python construction, mutation, and serialization of PyGLM values."""
 
 from array import array
+from base64 import b64decode
 import ctypes
 import math
 import pickle
@@ -268,6 +269,34 @@ def test_pickle_round_trip_preserves_type_values_and_independent_storage(protoco
     restored[0] = change_item
     assert restored.to_tuple() != expected
     assert original.to_tuple() == expected
+
+
+@pytest.mark.filterwarnings("ignore:Importing PyGLM via.*:PendingDeprecationWarning")
+def test_unpickles_values_from_pyglm_2_8_5():
+    # Generated with protocol 4 at c82cca9, before the free-threading changes.
+    payload = b64decode(
+        "gASVVgEAAAAAAAAojANnbG2UjAVkdmVjM5STlCmBlEc/8AAAAAbfOEfAAAAAAAAAAEdACAAAAA"
+        "AAAIeUYmgAjAZtYXQyeDOUk5QpgZRHP/AAAAAAAABHQAAAAAAAAABHQAgAAAAAAACHlEdAEAAA"
+        "AAAAAEdAFAAAAAAAAEdAGAAAAAAAAIeUhpRiaACMBWRxdWF0lJOUKYGUKEc/4AAAAAAAAEe/0A"
+        "AAAAAAAEc/wAAAAAAAAEc/8AAAAAAAAHSUYmgAjAVhcnJheZSTlCmBlChLAUr+////SwOHlEsC"
+        "S2hLCEsDSwJLBksASwCMBmN0eXBlc5SMB2Nfc2hvcnSUk5R0lGJoECmBlChoAIwEdmVjMpSTlC"
+        "mBlEc/8AAAAAAAAEdAAAAAAAAAAIaUYmgZKYGUR8AIAAAAAAAAR0AQAAAAAAAAhpRihpRLBEtm"
+        "SwFLAksISxBLAksAaBl0lGJ0lC4="
+    )
+    expected = (
+        glm.dvec3(1.0000000001, -2, 3),
+        glm.mat2x3(1, 2, 3, 4, 5, 6),
+        glm.dquat(0.5, -0.25, 0.125, 1),
+        glm.array(glm.int16, 1, -2, 3),
+        glm.array(glm.vec2(1, 2), glm.vec2(-3, 4)),
+    )
+    restored = pickle.loads(payload)
+    assert len(restored) == len(expected)
+    for value, reference in zip(restored, expected):
+        assert type(value) is type(reference)
+        assert value.to_tuple() == reference.to_tuple()
+        if isinstance(reference, glm.array):
+            assert value.element_type is reference.element_type
 
 
 @pytest.mark.parametrize("sequence", [list, tuple])

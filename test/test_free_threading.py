@@ -433,6 +433,57 @@ def test_floating_array_warning_callback_can_reenter_arithmetic():
     )
 
 
+@pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")
+@pytest.mark.parametrize("operation", ["truediv", "mod"])
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_array_zero_division_propagates_warning_exceptions(operation, dtype):
+    free_threaded = sysconfig.get_config_var("Py_GIL_DISABLED")
+    options = ("-X", f"gil={sys._xoptions.get('gil', '0')}") if free_threaded else ()
+    run_in_fresh_interpreter(
+        f"""
+        import operator
+        import warnings
+
+        from pyglm import glm
+
+        operation = getattr(operator, {operation!r})
+        ctype = getattr(glm, {dtype!r})
+        ones = glm.array(ctype, 1, 1)
+        zeroes = glm.array(ctype, 0, 0)
+        operands = ((ones, zeroes), (ones, 0.0), (1.0, zeroes))
+
+        for lhs, rhs in operands:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", UserWarning)
+                try:
+                    operation(lhs, rhs)
+                except UserWarning as error:
+                    assert "float division by zero" in str(error)
+                else:
+                    raise AssertionError("the promoted warning did not propagate")
+
+        callback_error = RuntimeError("warning handler failed")
+
+        def fail(*args):
+            raise callback_error
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("always", UserWarning)
+            warnings.showwarning = fail
+            for lhs, rhs in operands:
+                try:
+                    operation(lhs, rhs)
+                except RuntimeError as error:
+                    assert error is callback_error
+                else:
+                    raise AssertionError("the warning handler exception did not propagate")
+
+        assert (ones + ones).to_tuple() == (2, 2)
+        """,
+        *options,
+    )
+
+
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
 def test_array_arithmetic_survives_concurrent_layout_replacement():
     run_in_fresh_interpreter(
@@ -888,7 +939,7 @@ def test_mixed_array_arithmetic_with_concurrent_array_and_vector_writes():
         operations = (operator.add, operator.sub, operator.mul, operator.truediv, operator.mod, operator.pow)
         cases = []
         for operation in operations:
-            for operand, possible in ((2, (2,)), (vector, (glm.dvec4(2), glm.dvec4(4)))):
+            for operand, possible in ((2, (2,)), (2.0, (2.0,)), (vector, (glm.dvec4(2), glm.dvec4(4)))):
                 expected = {
                     operation(glm.array(item), value).to_bytes()
                     for item in (first, second) for value in possible
@@ -933,6 +984,35 @@ def test_array_scalar_conversion_uses_a_snapshot_on_reentry():
 
     assert (source * ReentrantNumber()).to_tuple() == (4, 6)
     assert source.to_tuple() == (100, 3)
+
+
+@pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")
+def test_array_integer_overflow_warning_can_reenter_arithmetic():
+    run_in_fresh_interpreter(
+        """
+        import warnings
+
+        from pyglm import glm
+
+        source = glm.array(glm.float64, 2, 3)
+        messages = []
+
+        def reenter(message, *_):
+            messages.append(str(message))
+            source.__init__(glm.float64, 1, 4)
+            assert (source * 2).to_tuple() == (2, 8)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("always", UserWarning)
+            warnings.showwarning = reenter
+            result = source * (-2**80 + 2)
+
+        assert result.to_tuple() == (4, 6)
+        assert source.to_tuple() == (1, 4)
+        assert len(messages) == 1
+        assert "Integer overflow" in messages[0]
+        """,
+    )
 
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
