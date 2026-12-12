@@ -84,13 +84,17 @@ jobs:
           path: ./wheelhouse/*.whl
           
   build_wheels_manylinux:
-    name: Build wheels on ${{ matrix.distro }} for ${{ matrix.arch }}
+    name: Build wheels on ${{ matrix.distro }} for ${{ matrix.arch }}${{ matrix.python && format(' ({0})', matrix.python) || '' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        distro: [manylinux2014, manylinux_2_34]
-        arch: [x86_64]
+        arch: [riscv64, armv7l]
+        python: [cp39, cp310, cp311, cp312, cp313, cp314, cp314t, cp315, cp315t]
         include:
+          - distro: manylinux2014
+            arch: x86_64
+          - distro: manylinux_2_34
+            arch: x86_64
           - distro: manylinux_2_39
             arch: riscv64
             qemu-platform: riscv64
@@ -104,7 +108,7 @@ jobs:
       CIBW_MANYLINUX_S390X_IMAGE: ${{ matrix.distro }}
       CIBW_MANYLINUX_RISCV64_IMAGE: manylinux_2_39
       CIBW_MANYLINUX_ARMV7L_IMAGE: manylinux_2_31
-      CIBW_BUILD: cp3*-manylinux*
+      CIBW_BUILD: ${{ matrix.python || 'cp3*' }}-manylinux*
       CIBW_TEST_REQUIRES: ${{ (matrix.distro == 'manylinux2014' || matrix.qemu-platform != '') && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
       CIBW_ARCHS: ${{matrix.arch}}
 
@@ -132,7 +136,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: artifact-${{ matrix.distro }}-${{matrix.arch}}
+          name: artifact-${{ matrix.distro }}-${{ matrix.arch }}${{ matrix.python && format('-{0}', matrix.python) || '' }}
           path: ./wheelhouse/*.whl
 
   build_wheels_pyodide:
