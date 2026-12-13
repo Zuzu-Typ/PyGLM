@@ -4,6 +4,7 @@ from array import array
 from base64 import b64decode
 import ctypes
 import math
+import operator
 import pickle
 from io import BytesIO
 from itertools import product
@@ -226,6 +227,78 @@ def test_array_slicing_agrees_with_python_sequence(selection):
     assert tuple(a[selection]) == values[selection]
     assert a[selection].element_type is glm.int32
     assert a[-1] == values[-1]
+
+
+@pytest.mark.parametrize("operation", [operator.add, operator.sub, operator.mul, operator.truediv,
+                                       operator.mod, operator.pow], ids=lambda op: op.__name__)
+def test_array_elementwise_arithmetic_preserves_layout_and_operand_order(operation):
+    a = (2.0, 4.0, 8.0)
+    b = (4.0, 2.0, 8.0)
+    source = glm.array(glm.float64, *a)
+    other = glm.array(glm.float64, *b)
+    scalar = 2.0
+    for result, expected in (
+        (operation(source, other), tuple(operation(x, y) for x, y in zip(a, b))),
+        (operation(source, scalar), tuple(operation(x, scalar) for x in a)),
+        (operation(scalar, source), tuple(operation(scalar, x) for x in a)),
+    ):
+        assert result.element_type is glm.float64
+        assert result.to_tuple() == expected
+
+    vector = glm.dvec3(*b)
+    vectors = glm.array(glm.dvec3(*a)).repeat(len(a))
+    for result, expected in (
+        (operation(vectors, vector), (tuple(operation(x, y) for x, y in zip(a, b)),) * len(a)),
+        (operation(source, vector), tuple(tuple(operation(x, y) for y in b) for x in a)),
+        (operation(source, vectors), tuple(tuple(operation(x, y) for y in a) for x in a)),
+    ):
+        assert result.element_type is glm.dvec3
+        assert tuple(value.to_tuple() for value in result) == expected
+
+
+@pytest.mark.parametrize("operation", [operator.lshift, operator.rshift, operator.and_,
+                                       operator.xor, operator.or_], ids=lambda op: op.__name__)
+def test_array_elementwise_integer_operations(operation):
+    a = (1, 2, 4, 8, 2)
+    b = (3, 2, 1, 2, 4)
+    source = glm.array(glm.uint32, *a)
+    other = glm.array(glm.uint32, *b)
+    for result, expected in (
+        (operation(source, other), tuple(operation(x, y) for x, y in zip(a, b))),
+        (operation(source, 2), tuple(operation(x, 2) for x in a)),
+        (operation(2, source), tuple(operation(2, x) for x in a)),
+    ):
+        assert result.element_type is glm.uint32
+        assert result.to_tuple() == expected
+
+
+@pytest.mark.parametrize(
+    "element_type, values",
+    [
+        (glm.float32, (0.25, -15.0)),
+        (glm.float64, (0.25, -15.0)),
+        (glm.int8, (-128, 127)),
+        (glm.uint8, (0, 255)),
+        (glm.int16, (-(2**15), 2**15 - 1)),
+        (glm.uint16, (0, 2**16 - 1)),
+        (glm.int32, (-(2**31), 2**31 - 1)),
+        (glm.uint32, (0, 2**32 - 1)),
+        (glm.int64, (-(2**63), 2**63 - 1)),
+        (glm.uint64, (0, 2**64 - 1)),
+        (ctypes.c_bool, (False, True)),
+    ],
+    ids=lambda value: value.__name__ if isinstance(value, type) else None,
+)
+def test_array_scalar_boxing_matches_iteration_and_indexing(element_type, values):
+    source = glm.array(element_type, *values).repeat(513)
+    expected = values * 513
+    assert tuple(source) == source.to_tuple() == expected
+    assert source.to_list() == list(expected)
+    assert source[-1] == expected[-1]
+    assert type(source[-1]) is type(expected[-1])
+    assert type(source.to_list()[-1]) is type(expected[-1])
+    assert source[:0].to_list() == []
+    assert source[:0].to_tuple() == ()
 
 
 def test_array_slice_assignment_and_deletion():

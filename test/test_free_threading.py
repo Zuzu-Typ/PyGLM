@@ -341,6 +341,47 @@ def test_bulk_array_reads_synchronize_with_aliases():
 
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_scalar_array_batch_conversions_synchronize_with_alias_writes():
+    run_in_fresh_interpreter(
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        import sys
+        from threading import Barrier, Event
+
+        from pyglm import glm
+
+        assert not sys._is_gil_enabled()
+        count = 2053
+        low = glm.array(glm.float64, 0.125).repeat(count)
+        high = glm.array(glm.float64, -1234.5).repeat(count)
+        source = glm.array(low)
+        alias = glm.array.as_reference(source)
+        ready = Barrier(2)
+        stop = Event()
+
+        def mutate():
+            ready.wait(timeout=10)
+            while not stop.is_set():
+                alias[:] = high
+                alias[:] = low
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            writer = pool.submit(mutate)
+            try:
+                ready.wait(timeout=10)
+                for _ in range(100):
+                    for values in (source.to_list(), source.to_tuple(), tuple(source)):
+                        assert len(values) == count
+                        assert set(values) <= {0.125, -1234.5}
+            finally:
+                stop.set()
+            writer.result()
+        """,
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
 def test_binary_array_operators_synchronize_with_alias_writes():
     run_in_fresh_interpreter(
         """

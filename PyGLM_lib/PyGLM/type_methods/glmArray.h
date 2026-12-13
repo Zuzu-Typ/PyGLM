@@ -924,10 +924,15 @@ struct glmArrayItem {
 };
 
 template<typename T>
-static T glmArray_load_item(const glmArrayItem& item) {
+static T glmArray_load(const char* data) {
 	T value;
-	memcpy(&value, item.data, sizeof(value));
+	memcpy(&value, data, sizeof(value));
 	return value;
+}
+
+template<typename T>
+static T glmArray_load_item(const glmArrayItem& item) {
+	return glmArray_load<T>(item.data);
 }
 
 #define GLM_ARRAY_GET_IF_IS_MAT(T) switch (item.shape[0]) {\
@@ -981,36 +986,58 @@ default:\
 	PyGLM_ASSERT(0, "Invalid shape occured. This should not have happened.");\
 }
 
-#define GLM_ARRAY_GET_IF_IS_CTYPES(T) \
-return PyGLM_PyObject_FromNumber<T>(glmArray_load_item<T>(item));
-
 #define GLM_ARRAY_GET_IF_IS_QUA(T) return pack(glmArray_load_item<glm::qua<T>>(item));
 
-static bool glmArray_snapshot_item(glmArray* self, Py_ssize_t index, glmArrayItem& item) {
-	const PyGLMLock guard(self->lock);
-	if (index >= self->itemCount || index < -self->itemCount) {
-		return false;
-	}
-	if (index < 0) {
-		index += self->itemCount;
-	}
+static void glmArray_snapshot_item_locked(glmArray* self, Py_ssize_t index, glmArrayItem& item) {
 	item.glm_type = self->glmType;
 	item.format = self->format;
 	const auto* source = static_cast<const char*>(self->data) + index * self->itemSize;
 	const PyGLMObjectLock values_guard(self->values_owner());
 	if (item.glm_type == PyGLM_TYPE_CTYPES) {
-		// Copy primitive elements with fixed-size loads for iteration and
-		// indexing. Complex elements still carry their shape and full bytes.
+		// Primitive snapshots need only the scalar bytes.
 		switch (self->itemSize) {
-			case 1: memcpy(item.data, source, 1); return true;
-			case 2: memcpy(item.data, source, 2); return true;
-			case 4: memcpy(item.data, source, 4); return true;
-			case 8: memcpy(item.data, source, 8); return true;
+			case 1: memcpy(item.data, source, 1); return;
+			case 2: memcpy(item.data, source, 2); return;
+			case 4: memcpy(item.data, source, 4); return;
+			case 8: memcpy(item.data, source, 8); return;
 		}
 	}
 	memcpy(item.shape, self->shape, sizeof(item.shape));
 	memcpy(item.data, source, self->itemSize);
+}
+
+static bool glmArray_snapshot_item(glmArray* self, Py_ssize_t index, glmArrayItem& item) {
+	const PyGLMLock guard(self->lock);
+	if (index < 0) index += self->itemCount;
+	if (index < 0 || index >= self->itemCount) return false;
+	glmArray_snapshot_item_locked(self, index, item);
 	return true;
+}
+
+static PyObject* glmArray_pack_scalar(char format, const char* data) {
+	switch (format) {
+		case 'f': return PyGLM_PyObject_FromNumber(glmArray_load<float>(data));
+		case 'd': return PyGLM_PyObject_FromNumber(glmArray_load<double>(data));
+		case 'i': return PyGLM_PyObject_FromNumber(glmArray_load<int32>(data));
+		case 'I': return PyGLM_PyObject_FromNumber(glmArray_load<uint32>(data));
+		case 'b': return PyGLM_PyObject_FromNumber(glmArray_load<int8>(data));
+		case 'B': return PyGLM_PyObject_FromNumber(glmArray_load<uint8>(data));
+		case 'h': return PyGLM_PyObject_FromNumber(glmArray_load<int16>(data));
+		case 'H': return PyGLM_PyObject_FromNumber(glmArray_load<uint16>(data));
+		case 'q': return PyGLM_PyObject_FromNumber(glmArray_load<int64>(data));
+		case 'Q': return PyGLM_PyObject_FromNumber(glmArray_load<uint64>(data));
+		case '?': return PyGLM_PyObject_FromNumber(glmArray_load<bool>(data));
+	}
+	PyErr_SetString(PyExc_AssertionError, "Invalid format specifier. This should not have happened.");
+	return NULL;
+}
+
+static PyObject* glmArray_get_scalar_locked(glmArray* self, Py_ssize_t index) {
+	const auto* data = static_cast<const char*>(self->data) + index * self->itemSize;
+	const PyGLMObjectLock values(self->values_owner());
+	// Boxing a native scalar constructs an exact Python number without
+	// invoking Python code. Load and box it directly under the storage lock.
+	return glmArray_pack_scalar(self->format, data);
 }
 
 static PyObject* glmArray_pack_item(const glmArrayItem& item) {
@@ -1067,39 +1094,24 @@ static PyObject* glmArray_pack_item(const glmArrayItem& item) {
 		}
 	}
 	if (item.glm_type == PyGLM_TYPE_CTYPES) {
-		switch (item.format) {
-		case 'f':
-			GLM_ARRAY_GET_IF_IS_CTYPES(float);
-		case 'd':
-			GLM_ARRAY_GET_IF_IS_CTYPES(double);
-		case 'i':
-			GLM_ARRAY_GET_IF_IS_CTYPES(int32);
-		case 'I':
-			GLM_ARRAY_GET_IF_IS_CTYPES(uint32);
-		case 'b':
-			GLM_ARRAY_GET_IF_IS_CTYPES(int8);
-		case 'B':
-			GLM_ARRAY_GET_IF_IS_CTYPES(uint8);
-		case 'h':
-			GLM_ARRAY_GET_IF_IS_CTYPES(int16);
-		case 'H':
-			GLM_ARRAY_GET_IF_IS_CTYPES(uint16);
-		case 'q':
-			GLM_ARRAY_GET_IF_IS_CTYPES(int64);
-		case 'Q':
-			GLM_ARRAY_GET_IF_IS_CTYPES(uint64);
-		case '?':
-			GLM_ARRAY_GET_IF_IS_CTYPES(bool);
-		default:
-			PyGLM_ASSERT(0, "Invalid format specifier. This should not have happened.");
-		}
+		return glmArray_pack_scalar(item.format, item.data);
 	}
 	return NULL;
 }
 
 static PyObject* glmArray_get(glmArray* self, Py_ssize_t index) {
 	glmArrayItem item;
-	if (!glmArray_snapshot_item(self, index, item)) {
+	bool found;
+	{
+		const PyGLMLock layout(self->lock);
+		if (index < 0) index += self->itemCount;
+		found = index >= 0 && index < self->itemCount;
+		if (found) {
+			if (self->glmType == PyGLM_TYPE_CTYPES) return glmArray_get_scalar_locked(self, index);
+			glmArray_snapshot_item_locked(self, index, item);
+		}
+	}
+	if (!found) {
 		PyErr_SetString(PyExc_IndexError, "index out of range");
 		return NULL;
 	}
@@ -1247,30 +1259,74 @@ glmArray_releasebuffer(PyObject* exporter, Py_buffer* view) {
 
 
 
-static PyObject*
-glmArray_to_list(glmArray* self, PyObject*) {
+template<typename T, typename SetItem>
+static bool glmArray_pack_scalar_items(glmArray* self, PyObject* result, SetItem set_item) {
+	const auto* data = static_cast<const char*>(self->data);
+	constexpr Py_ssize_t batch_size = 512;
+	T values[batch_size];
+	for (Py_ssize_t start = 0; start < self->itemCount;) {
+		const Py_ssize_t count = std::min(batch_size, self->itemCount - start);
+		{
+			// Amortize locking while letting writers progress during boxing.
+			const PyGLMObjectLock guard(self->values_owner());
+			memcpy(values, data + start * sizeof(T), count * sizeof(T));
+		}
+		for (Py_ssize_t i = 0; i < count; ++i) {
+			PyObject* value = PyGLM_PyObject_FromNumber(values[i]);
+			if (value == NULL) return false;
+			set_item(result, start + i, value);
+		}
+		start += count;
+	}
+	return true;
+}
+
+template<typename SetItem>
+static bool glmArray_pack_scalar_sequence(glmArray* self, PyObject* result, SetItem set_item) {
+	switch (self->format) {
+		case 'f': return glmArray_pack_scalar_items<float>(self, result, set_item);
+		case 'd': return glmArray_pack_scalar_items<double>(self, result, set_item);
+		case 'i': return glmArray_pack_scalar_items<int32>(self, result, set_item);
+		case 'I': return glmArray_pack_scalar_items<uint32>(self, result, set_item);
+		case 'b': return glmArray_pack_scalar_items<int8>(self, result, set_item);
+		case 'B': return glmArray_pack_scalar_items<uint8>(self, result, set_item);
+		case 'h': return glmArray_pack_scalar_items<int16>(self, result, set_item);
+		case 'H': return glmArray_pack_scalar_items<uint16>(self, result, set_item);
+		case 'q': return glmArray_pack_scalar_items<int64>(self, result, set_item);
+		case 'Q': return glmArray_pack_scalar_items<uint64>(self, result, set_item);
+		case '?': return glmArray_pack_scalar_items<bool>(self, result, set_item);
+	}
+	PyErr_SetString(PyExc_AssertionError, "Invalid format specifier. This should not have happened.");
+	return false;
+}
+
+template<typename SetItem>
+static PyObject* glmArray_to_sequence(glmArray* self, PyObject* (*allocate)(Py_ssize_t), SetItem set_item) {
 	const glmArrayPin pin(self);
-	PyGLMOwnedRef result(PyList_New(self->itemCount));
+	PyGLMOwnedRef result(allocate(self->itemCount));
 	if (!result) return NULL;
+	if (self->glmType == PyGLM_TYPE_CTYPES) {
+		if (!glmArray_pack_scalar_sequence(self, result.get(), set_item)) return NULL;
+		return result.release();
+	}
 	for (Py_ssize_t i = 0; i < self->itemCount; ++i) {
 		PyObject* element = glmArray_get(self, i);
 		if (element == NULL) return NULL;
-		PyList_SET_ITEM(result.get(), i, element);
+		set_item(result.get(), i, element);
 	}
 	return result.release();
 }
 
 static PyObject*
+glmArray_to_list(glmArray* self, PyObject*) {
+	return glmArray_to_sequence(self, PyList_New,
+		[](PyObject* list, Py_ssize_t index, PyObject* value) { PyList_SET_ITEM(list, index, value); });
+}
+
+static PyObject*
 glmArray_to_tuple(glmArray* self, PyObject*) {
-	const glmArrayPin pin(self);
-	PyGLMOwnedRef result(PyTuple_New(self->itemCount));
-	if (!result) return NULL;
-	for (Py_ssize_t i = 0; i < self->itemCount; ++i) {
-		PyObject* element = glmArray_get(self, i);
-		if (element == NULL) return NULL;
-		PyTuple_SET_ITEM(result.get(), i, element);
-	}
-	return result.release();
+	return glmArray_to_sequence(self, PyTuple_New,
+		[](PyObject* tuple, Py_ssize_t index, PyObject* value) { PyTuple_SET_ITEM(tuple, index, value); });
 }
 
 static PyObject* 
@@ -3298,8 +3354,12 @@ glmArrayIter_next(glmArrayIter* rgstate) {
 		if (rgstate->sequence == NULL) {
 			return NULL;
 		}
-		if (glmArray_snapshot_item(rgstate->sequence, rgstate->seq_index, item)) {
-			++rgstate->seq_index;
+		auto* source = rgstate->sequence;
+		const PyGLMLock layout(source->lock);
+		if (rgstate->seq_index < source->itemCount) {
+			const Py_ssize_t index = rgstate->seq_index++;
+			if (source->glmType == PyGLM_TYPE_CTYPES) return glmArray_get_scalar_locked(source, index);
+			glmArray_snapshot_item_locked(source, index, item);
 		}
 		else {
 			exhausted = rgstate->sequence;
@@ -3943,6 +4003,77 @@ static PyObject* glmArray_sort(glmArray* self, PyObject* func) {
 }
 
 template<typename T>
+struct glmArrayComponents {
+	const T* data;
+	Py_ssize_t width;
+	Py_ssize_t stride;
+
+	explicit glmArrayComponents(const glmArray* array)
+		: data(static_cast<const T*>(array->data)),
+		  width(array->itemSize / sizeof(T)), stride(width) {}
+
+	glmArrayComponents(const T* value, Py_ssize_t components)
+		: data(value), width(components), stride(0) {}
+};
+
+// The dispatcher has already checked the operand types and locked their
+// storage. A zero stride repeats the same scalar or GLM value for each item.
+template<typename T, typename Transform>
+static bool glmArray_transform_components(glmArray* result,
+	glmArrayComponents<T> left, glmArrayComponents<T> right, Transform transform) {
+	T* output = static_cast<T*>(result->data);
+	const Py_ssize_t width = result->itemSize / sizeof(T);
+	const Py_ssize_t components = result->itemCount * width;
+	if (components == 0) return true;
+
+	if (left.stride == width && right.stride == width) {
+		for (Py_ssize_t i = 0; i < components; ++i) {
+			if (!transform(output[i], left.data[i], right.data[i])) return false;
+		}
+		return true;
+	}
+	if (left.stride == 0 && left.width == 1 && right.stride == width) {
+		const T scalar = left.data[0];
+		for (Py_ssize_t i = 0; i < components; ++i) {
+			if (!transform(output[i], scalar, right.data[i])) return false;
+		}
+		return true;
+	}
+	if (right.stride == 0 && right.width == 1 && left.stride == width) {
+		const T scalar = right.data[0];
+		for (Py_ssize_t i = 0; i < components; ++i) {
+			if (!transform(output[i], left.data[i], scalar)) return false;
+		}
+		return true;
+	}
+
+	if ((left.width == 1 || left.width >= width) && (right.width == 1 || right.width >= width)) {
+		const Py_ssize_t left_step = left.width == 1 ? 0 : 1;
+		const Py_ssize_t right_step = right.width == 1 ? 0 : 1;
+		for (Py_ssize_t i = 0; i < result->itemCount; ++i) {
+			for (Py_ssize_t j = 0; j < width; ++j) {
+				if (!transform(output[j], left.data[j * left_step], right.data[j * right_step])) return false;
+			}
+			output += width;
+			left.data += left.stride;
+			right.data += right.stride;
+		}
+		return true;
+	}
+
+	// Some supported mixed shapes repeat a smaller vector within each item.
+	for (Py_ssize_t i = 0; i < result->itemCount; ++i) {
+		for (Py_ssize_t j = 0; j < width; ++j) {
+			if (!transform(output[j], left.data[j % left.width], right.data[j % right.width])) return false;
+		}
+		output += width;
+		left.data += left.stride;
+		right.data += right.stride;
+	}
+	return true;
+}
+
+template<typename T>
 static PyObject* glmArray_add_T(glmArray* arr1, glmArray* arr2) {
 	glmArray* outArray = (glmArray*)glmArray_new(&glmArrayType, NULL, NULL);
 	outArray->dtSize = arr1->dtSize;
@@ -3975,22 +4106,8 @@ static PyObject* glmArray_add_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] + arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = a + b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -4029,20 +4146,8 @@ static PyObject* glmArray_addO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] + o[j % o_size];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = a + b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -4228,22 +4333,8 @@ static PyObject* glmArray_sub_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] - arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = a - b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -4282,20 +4373,8 @@ static PyObject* glmArray_subO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] - o[j % o_size];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = a - b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -4334,20 +4413,8 @@ static PyObject* glmArray_rsubO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = o[j % o_size] - arrDataPtr[i * arrRatio + (j % arrRatio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[](T& component, T a, T b) { component = a - b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -4631,22 +4698,8 @@ static PyObject* glmArray_mul_T_SEQ(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = glmArray_simple_mul(arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)], arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)]);
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = glmArray_simple_mul(a, b); return true; });
 
 	return (PyObject*)outArray;
 }
@@ -4757,28 +4810,8 @@ static PyObject* glmArray_mulO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 			return NULL;
 		}
 
-		T* arrDataPtr = (T*)arr->data;
-
-		T* outArrayDataPtr = (T*)outArray->data;
-
-		if (o_size == 1) {
-			const T scalar = o[0];
-			const Py_ssize_t components = outArray->nBytes / sizeof(T);
-			for (Py_ssize_t i = 0; i < components; ++i) {
-				outArrayDataPtr[i] = glmArray_simple_mul(arrDataPtr[i], scalar);
-			}
-			return (PyObject*)outArray;
-		}
-
-		Py_ssize_t outArrayIndex = 0;
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-			for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-				outArrayDataPtr[outArrayIndex++] = glmArray_simple_mul(arrDataPtr[i * arrRatio + (j % arrRatio)], o[j % o_size]);
-			}
-		}
+		glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+			[](T& component, T a, T b) { component = glmArray_simple_mul(a, b); return true; });
 
 		return (PyObject*)outArray;
 	}
@@ -4798,19 +4831,8 @@ static PyObject* glmArray_mulO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 			return NULL;
 		}
 
-		T* arrDataPtr = (T*)arr->data;
-
-		T* outArrayDataPtr = (T*)outArray->data;
-
-		Py_ssize_t outArrayIndex = 0;
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-			for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-				outArrayDataPtr[outArrayIndex++] = glmArray_simple_mul(arrDataPtr[i * arrRatio + (j % arrRatio)], o[j % o_size]);
-			}
-		}
+		glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+			[](T& component, T a, T b) { component = glmArray_simple_mul(a, b); return true; });
 
 		return (PyObject*)outArray;
 	}
@@ -5766,26 +5788,12 @@ static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2, glmArrayDivision
 		return PyErr_NoMemory();
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			T b = arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-
-			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
-
-			outArrayDataPtr[outArrayIndex++] = modT(arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)], b);
-		}
-	}
+	if (!glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[&warnings](T& component, T a, T b) {
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return false;
+			component = modT(a, b);
+			return true;
+		})) return NULL;
 
 	return result.release();
 }
@@ -5825,24 +5833,12 @@ static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return PyErr_NoMemory();
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			T b = o[j % o_size];
-
-			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
-
-			outArrayDataPtr[outArrayIndex++] = modT(arrDataPtr[i * arrRatio + (j % arrRatio)], b);
-		}
-	}
+	if (!glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[&warnings](T& component, T a, T b) {
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return false;
+			component = modT(a, b);
+			return true;
+		})) return NULL;
 
 	return result.release();
 }
@@ -5882,24 +5878,12 @@ static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		return PyErr_NoMemory();
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			T b = arrDataPtr[i * arrRatio + (j % arrRatio)];
-			
-			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
-
-			outArrayDataPtr[outArrayIndex++] = modT(o[j % o_size], b);
-		}
-	}
+	if (!glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[&warnings](T& component, T a, T b) {
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return false;
+			component = modT(a, b);
+			return true;
+		})) return NULL;
 
 	return result.release();
 }
@@ -6185,23 +6169,8 @@ static PyObject* glmArray_pow_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			
-			outArrayDataPtr[outArrayIndex++] = std::pow(arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)], arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)]);
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = std::pow(a, b); return true; });
 
 	return (PyObject*)outArray;
 }
@@ -6240,20 +6209,8 @@ static PyObject* glmArray_powO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = std::pow(arrDataPtr[i * arrRatio + (j % arrRatio)], o[j % o_size]);
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = std::pow(a, b); return true; });
 
 	return (PyObject*)outArray;
 }
@@ -6292,20 +6249,8 @@ static PyObject* glmArray_rpowO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = std::pow(o[j % o_size], arrDataPtr[i * arrRatio + (j % arrRatio)]);
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[](T& component, T a, T b) { component = std::pow(a, b); return true; });
 
 	return (PyObject*)outArray;
 }
@@ -6704,22 +6649,8 @@ static PyObject* glmArray_lshift_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] << arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = a << b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -6758,20 +6689,8 @@ static PyObject* glmArray_lshiftO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGL
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] << o[j % o_size];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = a << b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -6810,20 +6729,8 @@ static PyObject* glmArray_rlshiftO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyG
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = o[j % o_size] << arrDataPtr[i * arrRatio + (j % arrRatio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[](T& component, T a, T b) { component = a << b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7081,22 +6988,8 @@ static PyObject* glmArray_rshift_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] >> arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = a >> b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7135,20 +7028,8 @@ static PyObject* glmArray_rshiftO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGL
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] >> o[j % o_size];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = a >> b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7187,20 +7068,8 @@ static PyObject* glmArray_rrshiftO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyG
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = o[j % o_size] >> arrDataPtr[i * arrRatio + (j % arrRatio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[](T& component, T a, T b) { component = a >> b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7458,22 +7327,8 @@ static PyObject* glmArray_and_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] & arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = a & b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7512,20 +7367,8 @@ static PyObject* glmArray_andO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] & o[j % o_size];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = a & b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7564,20 +7407,8 @@ static PyObject* glmArray_randO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = o[j % o_size] & arrDataPtr[i * arrRatio + (j % arrRatio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[](T& component, T a, T b) { component = a & b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7835,22 +7666,8 @@ static PyObject* glmArray_xor_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] ^ arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = a ^ b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7889,20 +7706,8 @@ static PyObject* glmArray_xorO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] ^ o[j % o_size];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = a ^ b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -7941,20 +7746,8 @@ static PyObject* glmArray_rxorO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = o[j % o_size] ^ arrDataPtr[i * arrRatio + (j % arrRatio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[](T& component, T a, T b) { component = a ^ b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -8212,22 +8005,8 @@ static PyObject* glmArray_or_T(glmArray* arr1, glmArray* arr2) {
 		return NULL;
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] | arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[](T& component, T a, T b) { component = a | b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -8266,20 +8045,8 @@ static PyObject* glmArray_orO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTyp
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] | o[j % o_size];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[](T& component, T a, T b) { component = a | b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -8318,20 +8085,8 @@ static PyObject* glmArray_rorO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return NULL;
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			outArrayDataPtr[outArrayIndex++] = o[j % o_size] | arrDataPtr[i * arrRatio + (j % arrRatio)];
-		}
-	}
+	glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[](T& component, T a, T b) { component = a | b; return true; });
 
 	return (PyObject*)outArray;
 }
@@ -8590,26 +8345,12 @@ static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2, glmArrayDivision
 		return PyErr_NoMemory();
 	}
 
-	T* arr1DataPtr = (T*)arr1->data;
-	T* arr2DataPtr = (T*)arr2->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arr1Ratio = arr1->itemSize / outArray->dtSize;
-		Py_ssize_t arr2Ratio = arr2->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			T b = arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
-
-			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
-
-			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] / b;
-		}
-	}
+	if (!glmArray_transform_components(outArray, glmArrayComponents<T>(arr1), glmArrayComponents<T>(arr2),
+		[&warnings](T& component, T a, T b) {
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return false;
+			component = a / b;
+			return true;
+		})) return NULL;
 
 	return result.release();
 }
@@ -8649,24 +8390,12 @@ static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		return PyErr_NoMemory();
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			T b = o[j % o_size];
-
-			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
-
-			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] / b;
-		}
-	}
+	if (!glmArray_transform_components(outArray, glmArrayComponents<T>(arr), glmArrayComponents<T>(o, o_size),
+		[&warnings](T& component, T a, T b) {
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return false;
+			component = a / b;
+			return true;
+		})) return NULL;
 
 	return result.release();
 }
@@ -8706,24 +8435,12 @@ static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		return PyErr_NoMemory();
 	}
 
-	T* arrDataPtr = (T*)arr->data;
-
-	T* outArrayDataPtr = (T*)outArray->data;
-
-	Py_ssize_t outArrayIndex = 0;
-
-	for (Py_ssize_t i = 0; i < outArray->itemCount; i++) {
-		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
-		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
-
-		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
-			T b = arrDataPtr[i * arrRatio + (j % arrRatio)];
-			
-			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
-
-			outArrayDataPtr[outArrayIndex++] = o[j % o_size] / b;
-		}
-	}
+	if (!glmArray_transform_components(outArray, glmArrayComponents<T>(o, o_size), glmArrayComponents<T>(arr),
+		[&warnings](T& component, T a, T b) {
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return false;
+			component = a / b;
+			return true;
+		})) return NULL;
 
 	return result.release();
 }
