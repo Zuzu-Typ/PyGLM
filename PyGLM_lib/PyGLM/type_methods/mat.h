@@ -1628,14 +1628,73 @@ mat_imul(mat<C, R, T>* self, PyObject* other)
 	return PyGLM_store_inplace_result<mat<C, R, T>>(self, std::move(result));
 }
 
+#ifdef Py_GIL_DISABLED
+template<int C, int R, typename T>
+static bool mat_same_components(const glm::mat<C, R, T>& left, const glm::mat<C, R, T>& right) {
+	for (int c = 0; c < C; ++c) {
+		if (memcmp(glm::value_ptr(left[c]), glm::value_ptr(right[c]), R * sizeof(T)) != 0) return false;
+	}
+	return true;
+}
+
+template<int C, int R, typename T>
+static bool matsq_try_inplace_divide(mat<C, R, T>* self, mat<C, R, T>* other) {
+	auto* left = reinterpret_cast<PyObject*>(self);
+	auto* right = reinterpret_cast<PyObject*>(other);
+	const auto divide = Py_TYPE(left)->tp_as_number->nb_true_divide;
+	const PyGLMOwnedRef left_copy(pack_mat(glm::mat<C, R, T>(0)));
+	if (!left_copy) return true;
+	const PyGLMOwnedRef right_copy(pack_mat(glm::mat<C, R, T>(0)));
+	if (!right_copy) return true;
+	auto& left_value = reinterpret_cast<mat<C, R, T>*>(left_copy.get())->super_type;
+	auto& right_value = reinterpret_cast<mat<C, R, T>*>(right_copy.get())->super_type;
+
+	// Use the original binary slot to preserve its floating-point rounding.
+	// It takes its own locks, so divide private operands and commit only
+	// while both live operands match their snapshots.
+	for (;;) {
+		{
+			const PyGLMObjectLockPair guard(left, right);
+			left_value = self->super_type;
+			right_value = other->super_type;
+		}
+		if (PyGLM_zero_divisor(right_value) &&
+			(PyGLM_SHOW_WARNINGS.load(std::memory_order_relaxed) & (1u << PyGLM_FLOAT_ZERO_DIVISION_WARNING))) {
+			return false;
+		}
+		const PyGLMOwnedRef result(divide(left_copy.get(), right_copy.get()));
+		if (!result) return true;
+		if (!PyGLM_Mat_CheckExact(C, R, T, result.get())) return false;
+		{
+			const PyGLMObjectLockPair guard(left, right);
+			if (mat_same_components(self->super_type, left_value) && mat_same_components(other->super_type, right_value)) {
+				self->super_type = reinterpret_cast<mat<C, R, T>*>(result.get())->super_type;
+				return true;
+			}
+		}
+	}
+}
+#endif
+
 template<int C, int R, typename T>
 static PyObject*
 matsq_idiv(mat<C, R, T>* self, PyObject* other)
 {
-	if (mat_try_update<C, R>(self, other, PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}))) {
-		return PyGLM_inplace_result(self);
+	auto* object = reinterpret_cast<PyObject*>(self);
+	binaryfunc divide = matsq_div<C, R, T>;
+	if (PyGLM_Mat_CheckExact(C, R, T, object)) {
+		divide = Py_TYPE(object)->tp_as_number->nb_true_divide;
+#ifdef Py_GIL_DISABLED
+		if (PyGLM_Mat_CheckExact(C, R, T, other) &&
+			matsq_try_inplace_divide(self, reinterpret_cast<mat<C, R, T>*>(other))) {
+			return PyGLM_inplace_result(self);
+		}
+#endif
+		if (PyGLM_update_scalar<T>(self, other, PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}))) {
+			return PyGLM_inplace_result(self);
+		}
 	}
-	PyGLMOwnedRef result(matsq_div<C, R, T>(reinterpret_cast<PyObject*>(self), other));
+	PyGLMOwnedRef result(divide(object, other));
 	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
 	if (!PyGLM_Mat_Check(C, R, T, result.get())) Py_RETURN_NOTIMPLEMENTED;
 	return PyGLM_store_inplace_result<mat<C, R, T>>(self, std::move(result));

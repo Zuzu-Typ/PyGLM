@@ -1674,6 +1674,13 @@ def test_inplace_matrix_products_keep_every_update():
                             lambda: operator.imatmul(matrix, shear)] * 2, iterations)
         assert matrix.to_tuple() == ((1, 0), (expected, 1))
 
+        # This divisor has determinant one and a nilpotent difference from
+        # the identity, so each division changes the result by an exact step.
+        divisor = glm.dmat2(3, -4, 1, -1)
+        matrix = glm.dmat2(1)
+        concurrent_updates([lambda: operator.itruediv(matrix, divisor)] * 4, iterations)
+        assert matrix.to_tuple() == ((1 - 2 * expected, 4 * expected), (-expected, 1 + 2 * expected))
+
         original = glm.ivec2(1, 0)
         view = glm.imvec2(original)
         concurrent_updates([lambda: operator.imatmul(view, shear)] * 4, iterations)
@@ -1736,6 +1743,8 @@ def test_native_inplace_arithmetic_matches_binary_arithmetic():
         (lambda: glm.dmvec3(glm.dvec3(4, 7, 9)), (2.0, glm.dvec3(1, 2, 3)), floats),
         (lambda: glm.bvec3(True, False, False), (True, glm.bvec3(False, True, False)), "add mul"),
         (lambda: glm.dmat2(1, 2, 3, 7), (2.0, glm.dmat2(2, 1, 1, 4)), "add sub mul truediv matmul"),
+        (lambda: glm.mat3(2), (glm.mat3(5, 1, 2, 1, 7, 1, 2, 1, 8),), "truediv"),
+        (lambda: glm.dmat4(1), (glm.dmat4(7, 1, 1, 1, 1, 5, 1, 1, 1, 1, 6, 1, 1, 1, 1, 11),), "truediv"),
         (lambda: glm.dquat(1, 2, 3, 4), (glm.dquat(5, 6, 7, 8),), "add sub mul matmul"),
         (lambda: glm.dquat(1, 2, 3, 4), (2.0,), "mul truediv matmul"),
         (lambda: glm.dmvec3(glm.dvec3(4, 7, 9)), (glm.dmat3(2), glm.dquat(1, 0, 0, 0)), "matmul"),
