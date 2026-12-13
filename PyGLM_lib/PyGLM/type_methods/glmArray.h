@@ -78,65 +78,116 @@ static PyObject* glmArray_snapshot_operand(PyObject* source) {
 	return reinterpret_cast<PyObject*>(view);
 }
 
-static bool glmArray_builtin_float_operand(PyObject* operand) {
-	if (PyFloat_CheckExact(operand) || PyBool_Check(operand)) return true;
-	if (!PyLong_CheckExact(operand)) return false;
-
-	// Larger integers can emit an overflow warning during conversion.
-	int overflow;
-	PyLong_AsLongLongAndOverflow(operand, &overflow);
-	return overflow == 0;
+static bool glmArray_builtin_scalar(PyObject* operand, char format) {
+	switch (format) {
+		case 'f': return PyGLM_Number_CanConvertWithoutCallbacks<float>(operand);
+		case 'd': return PyGLM_Number_CanConvertWithoutCallbacks<double>(operand);
+		case 'i': return PyGLM_Number_CanConvertWithoutCallbacks<int32>(operand);
+		case 'I': return PyGLM_Number_CanConvertWithoutCallbacks<uint32>(operand);
+		case 'b': return PyGLM_Number_CanConvertWithoutCallbacks<int8>(operand);
+		case 'B': return PyGLM_Number_CanConvertWithoutCallbacks<uint8>(operand);
+		case 'h': return PyGLM_Number_CanConvertWithoutCallbacks<int16>(operand);
+		case 'H': return PyGLM_Number_CanConvertWithoutCallbacks<uint16>(operand);
+		case 'q': return PyGLM_Number_CanConvertWithoutCallbacks<int64>(operand);
+		case 'Q': return PyGLM_Number_CanConvertWithoutCallbacks<uint64>(operand);
+		case '?': return PyGLM_Number_CanConvertWithoutCallbacks<bool>(operand);
+		default: return false;
+	}
 }
 
-template<typename Operator, Operator operation, bool float_division_warning, typename... ExtraArgs>
-static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, ExtraArgs... extra) {
+struct glmArrayDivisionWarnings {
+	bool allow_callbacks = false;
+	bool needs_snapshot = false;
+
+	template<typename T>
+	bool zero_divisor() {
+		if (!std::numeric_limits<T>::is_iec559) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return false;
+		}
+		if (!(PyGLM_SHOW_WARNINGS.load(std::memory_order_relaxed) & (1u << PyGLM_FLOAT_ZERO_DIVISION_WARNING))) {
+			return true;
+		}
+		if (!allow_callbacks) {
+			needs_snapshot = true;
+			return false;
+		}
+		PyGLM_WARN(PyGLM_FLOAT_ZERO_DIVISION_WARNING, "Uh oh.. There is a float division by zero here. I hope that's intended!");
+		return !PyErr_Occurred();
+	}
+};
+
+template<typename Operation>
+static PyObject* glmArray_arithmetic(PyObject* left, PyObject* right, Operation operation) {
 	auto* lhs = PyObject_TypeCheck(left, &glmArrayType) ? reinterpret_cast<glmArray*>(left) : NULL;
 	auto* rhs = PyObject_TypeCheck(right, &glmArrayType) ? reinterpret_cast<glmArray*>(right) : NULL;
+	glmArrayDivisionWarnings warnings;
 	if (lhs != NULL && rhs != NULL) {
-		{
-			const PyGLMLockPair layout(lhs->lock, rhs->lock);
-			if (!float_division_warning || (lhs->format != 'f' && lhs->format != 'd')) {
-				const PyGLMObjectLockPair values(lhs->values_owner(), rhs->values_owner());
-				return operation(left, right, extra...);
-			}
-		}
-
-		// Division and remainder may issue a Python warning. Take both
-		// snapshots under the same locks, including when their bytes alias.
-		PyGLMOwnedRef lhs_copy(glmArrayType.tp_alloc(&glmArrayType, 0));
-		if (!lhs_copy) return NULL;
-		PyGLMOwnedRef rhs_copy(glmArrayType.tp_alloc(&glmArrayType, 0));
-		if (!rhs_copy) return NULL;
+		PyGLMOwnedRef lhs_copy;
+		PyGLMOwnedRef rhs_copy;
 		{
 			const PyGLMLockPair layout(lhs->lock, rhs->lock);
 			const PyGLMObjectLockPair values(lhs->values_owner(), rhs->values_owner());
+			PyObject* result = operation(left, right, warnings);
+			if (!warnings.needs_snapshot) return result;
+
+			// A zero divisor would call a warning handler. Retry with
+			// private operands, captured under the same locks.
+			lhs_copy.reset(glmArrayType.tp_alloc(&glmArrayType, 0));
+			if (!lhs_copy) return NULL;
+			rhs_copy.reset(glmArrayType.tp_alloc(&glmArrayType, 0));
+			if (!rhs_copy) return NULL;
 			if (!glmArray_copy_storage(reinterpret_cast<glmArray*>(lhs_copy.get()), lhs) ||
 				!glmArray_copy_storage(reinterpret_cast<glmArray*>(rhs_copy.get()), rhs)) return NULL;
 		}
-		return operation(lhs_copy.get(), rhs_copy.get(), extra...);
+		warnings.allow_callbacks = true;
+		return operation(lhs_copy.get(), rhs_copy.get(), warnings);
 	}
 
-	if (lhs == NULL && rhs == NULL) return operation(left, right, extra...);
+	if (lhs == NULL && rhs == NULL) {
+		warnings.allow_callbacks = true;
+		return operation(left, right, warnings);
+	}
 
-	// Built-in scalars with callback-free conversions can use the live array
-	// under a lock, just like entirely native array-to-array arithmetic.
 	auto* array = lhs != NULL ? lhs : rhs;
 	PyObject* other = lhs != NULL ? right : left;
-	if (!float_division_warning && glmArray_builtin_float_operand(other)) {
+	// Native vectors, matrices and quaternions can be copied without
+	// copying the array. Their conversions do not invoke Python.
+	const bool native_operand = PyGLM_Is_PyGLM_Type(Py_TYPE(other));
+	PyGLMOwnedRef other_copy(native_operand ? glmArray_snapshot_operand(other) : PyGLM_INCREF(other));
+	if (!other_copy) return NULL;
+	PyGLMOwnedRef array_copy;
+	{
 		const PyGLMLock layout(array->lock);
-		if (array->format == 'f' || array->format == 'd') {
-			const PyGLMObjectLock values(array->values_owner());
-			return operation(left, right, extra...);
+		const PyGLMObjectLock values(array->values_owner());
+		if (native_operand || glmArray_builtin_scalar(other, array->format)) {
+			PyObject* result = operation(lhs != NULL ? left : other_copy.get(),
+				rhs != NULL ? right : other_copy.get(), warnings);
+			if (!warnings.needs_snapshot) return result;
 		}
+		array_copy.reset(glmArrayType.tp_alloc(&glmArrayType, 0));
+		if (!array_copy || !glmArray_copy_storage(reinterpret_cast<glmArray*>(array_copy.get()), array)) return NULL;
 	}
 
-	// Python numeric conversions may reenter PyGLM. Copy the native values
-	// before allowing a callback to access or replace the original storage.
-	PyGLMOwnedRef lhs_copy(lhs != NULL ? glmArray_snapshot_array(lhs) : glmArray_snapshot_operand(left));
-	if (!lhs_copy) return NULL;
-	PyGLMOwnedRef rhs_copy(rhs != NULL ? glmArray_snapshot_array(rhs) : glmArray_snapshot_operand(right));
-	if (!rhs_copy) return NULL;
-	return operation(lhs_copy.get(), rhs_copy.get(), extra...);
+	warnings.allow_callbacks = true;
+	return operation(lhs != NULL ? array_copy.get() : other_copy.get(),
+		rhs != NULL ? array_copy.get() : other_copy.get(), warnings);
+}
+
+template<binaryfunc operation>
+static PyObject* glmArray_binary_arithmetic(PyObject* left, PyObject* right) {
+	return glmArray_arithmetic(left, right,
+		[](PyObject* lhs, PyObject* rhs, glmArrayDivisionWarnings&) { return operation(lhs, rhs); });
+}
+
+static PyObject* glmArray_power_arithmetic(PyObject* left, PyObject* right, PyObject* modulus) {
+	return glmArray_arithmetic(left, right,
+		[modulus](PyObject* lhs, PyObject* rhs, glmArrayDivisionWarnings&) { return glmArray_pow(lhs, rhs, modulus); });
+}
+
+template<PyObject* (*operation)(PyObject*, PyObject*, glmArrayDivisionWarnings&)>
+static PyObject* glmArray_division_arithmetic(PyObject* left, PyObject* right) {
+	return glmArray_arithmetic(left, right, operation);
 }
 
 // Commit a fully prepared array in one step. The temporary then owns the old
@@ -942,9 +993,20 @@ static bool glmArray_snapshot_item(glmArray* self, Py_ssize_t index, glmArrayIte
 	}
 	item.glm_type = self->glmType;
 	item.format = self->format;
-	memcpy(item.shape, self->shape, sizeof(item.shape));
+	const auto* source = static_cast<const char*>(self->data) + index * self->itemSize;
 	const PyGLMObjectLock values_guard(self->values_owner());
-	memcpy(item.data, static_cast<const char*>(self->data) + index * self->itemSize, self->itemSize);
+	if (item.glm_type == PyGLM_TYPE_CTYPES) {
+		// Copy primitive elements with fixed-size loads for iteration and
+		// indexing. Complex elements still carry their shape and full bytes.
+		switch (self->itemSize) {
+			case 1: memcpy(item.data, source, 1); return true;
+			case 2: memcpy(item.data, source, 2); return true;
+			case 4: memcpy(item.data, source, 4); return true;
+			case 8: memcpy(item.data, source, 8); return true;
+		}
+	}
+	memcpy(item.shape, self->shape, sizeof(item.shape));
+	memcpy(item.data, source, self->itemSize);
 	return true;
 }
 
@@ -4667,6 +4729,15 @@ static PyObject* glmArray_mulO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 
 		T* outArrayDataPtr = (T*)outArray->data;
 
+		if (o_size == 1) {
+			const T scalar = o[0];
+			const Py_ssize_t components = outArray->nBytes / sizeof(T);
+			for (Py_ssize_t i = 0; i < components; ++i) {
+				outArrayDataPtr[i] = glmArray_simple_mul(arrDataPtr[i], scalar);
+			}
+			return (PyObject*)outArray;
+		}
+
 		Py_ssize_t outArrayIndex = 0;
 		Py_ssize_t outArrayRatio = outArray->itemSize / outArray->dtSize;
 		Py_ssize_t arrRatio = arr->itemSize / outArray->dtSize;
@@ -5630,7 +5701,7 @@ static T modT(T a, T b) {
 }
 
 template<typename T>
-static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2) {
+static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2, glmArrayDivisionWarnings& warnings) {
 	if (PyErr_Occurred()) return NULL;
 	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
 	if (!result) return NULL;
@@ -5678,10 +5749,7 @@ static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2) {
 		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
 			T b = arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
 
-			if (b == (T)0) {
-				PyGLM_ZERO_DIVISION_ERROR_T(T);
-				if (PyErr_Occurred()) return NULL;
-			}
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
 
 			outArrayDataPtr[outArrayIndex++] = modT(arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)], b);
 		}
@@ -5691,7 +5759,7 @@ static PyObject* glmArray_mod_T(glmArray* arr1, glmArray* arr2) {
 }
 
 template<typename T>
-static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
+static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto, glmArrayDivisionWarnings& warnings) {
 	if (PyErr_Occurred()) return NULL;
 	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
 	if (!result) return NULL;
@@ -5738,10 +5806,7 @@ static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
 			T b = o[j % o_size];
 
-			if (b == (T)0) {
-				PyGLM_ZERO_DIVISION_ERROR_T(T);
-				if (PyErr_Occurred()) return NULL;
-			}
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
 
 			outArrayDataPtr[outArrayIndex++] = modT(arrDataPtr[i * arrRatio + (j % arrRatio)], b);
 		}
@@ -5751,7 +5816,7 @@ static PyObject* glmArray_modO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 }
 
 template<typename T>
-static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
+static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto, glmArrayDivisionWarnings& warnings) {
 	if (PyErr_Occurred()) return NULL;
 	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
 	if (!result) return NULL;
@@ -5798,10 +5863,7 @@ static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
 			T b = arrDataPtr[i * arrRatio + (j % arrRatio)];
 			
-			if (b == (T)0) {
-				PyGLM_ZERO_DIVISION_ERROR_T(T);
-				if (PyErr_Occurred()) return NULL;
-			}
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
 
 			outArrayDataPtr[outArrayIndex++] = modT(o[j % o_size], b);
 		}
@@ -5810,7 +5872,7 @@ static PyObject* glmArray_rmodO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 	return result.release();
 }
 
-static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2) {
+static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2, glmArrayDivisionWarnings& warnings) {
 	if (PyObject_TypeCheck(obj1, &glmArrayType)) {
 		// obj1 is an array
 
@@ -5843,25 +5905,25 @@ static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2) {
 			if (arr1->glmType == PyGLM_TYPE_CTYPES || arr2->glmType == PyGLM_TYPE_CTYPES || arr1->subtype == arr2->subtype) {
 				switch (arr1->format) {
 					case get_format_specifier<float>() :
-						return glmArray_mod_T<float>(arr1, arr2);
+						return glmArray_mod_T<float>(arr1, arr2, warnings);
 					case get_format_specifier<double>() :
-						return glmArray_mod_T<double>(arr1, arr2);
+						return glmArray_mod_T<double>(arr1, arr2, warnings);
 					case get_format_specifier<int64>() :
-						return glmArray_mod_T<int64>(arr1, arr2);
+						return glmArray_mod_T<int64>(arr1, arr2, warnings);
 					case get_format_specifier<uint64>() :
-						return glmArray_mod_T<uint64>(arr1, arr2);
+						return glmArray_mod_T<uint64>(arr1, arr2, warnings);
 					case get_format_specifier<int32>() :
-						return glmArray_mod_T<int32>(arr1, arr2);
+						return glmArray_mod_T<int32>(arr1, arr2, warnings);
 					case get_format_specifier<uint32>() :
-						return glmArray_mod_T<uint32>(arr1, arr2);
+						return glmArray_mod_T<uint32>(arr1, arr2, warnings);
 					case get_format_specifier<int16>() :
-						return glmArray_mod_T<int16>(arr1, arr2);
+						return glmArray_mod_T<int16>(arr1, arr2, warnings);
 					case get_format_specifier<uint16>() :
-						return glmArray_mod_T<uint16>(arr1, arr2);
+						return glmArray_mod_T<uint16>(arr1, arr2, warnings);
 					case get_format_specifier<int8>() :
-						return glmArray_mod_T<int8>(arr1, arr2);
+						return glmArray_mod_T<int8>(arr1, arr2, warnings);
 					case get_format_specifier<uint8>() :
-						return glmArray_mod_T<uint8>(arr1, arr2);
+						return glmArray_mod_T<uint8>(arr1, arr2, warnings);
 				}
 			}
 			PyErr_SetString(PyExc_ValueError, "The given arrays are not compatible.");
@@ -5884,34 +5946,34 @@ static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2) {
 			switch (arr1->format) {
 			case get_format_specifier<float>() :
 				f = PyGLM_Number_FromPyObject<float>(obj2);
-				return glmArray_modO_T<float>(arr1, &f, 1, NULL);
+				return glmArray_modO_T<float>(arr1, &f, 1, NULL, warnings);
 			case get_format_specifier<double>() :
 				d = PyGLM_Number_FromPyObject<double>(obj2);
-				return glmArray_modO_T<double>(arr1, &d, 1, NULL);
+				return glmArray_modO_T<double>(arr1, &d, 1, NULL, warnings);
 			case get_format_specifier<int64>() :
 				i64 = PyGLM_Number_FromPyObject<int64>(obj2);
-				return glmArray_modO_T<int64>(arr1, &i64, 1, NULL);
+				return glmArray_modO_T<int64>(arr1, &i64, 1, NULL, warnings);
 			case get_format_specifier<uint64>() :
 				u64 = PyGLM_Number_FromPyObject<uint64>(obj2);
-				return glmArray_modO_T<uint64>(arr1, &u64, 1, NULL);
+				return glmArray_modO_T<uint64>(arr1, &u64, 1, NULL, warnings);
 			case get_format_specifier<int32>() :
 				i32 = PyGLM_Number_FromPyObject<int32>(obj2);
-				return glmArray_modO_T<int32>(arr1, &i32, 1, NULL);
+				return glmArray_modO_T<int32>(arr1, &i32, 1, NULL, warnings);
 			case get_format_specifier<uint32>() :
 				u32 = PyGLM_Number_FromPyObject<uint32>(obj2);
-				return glmArray_modO_T<uint32>(arr1, &u32, 1, NULL);
+				return glmArray_modO_T<uint32>(arr1, &u32, 1, NULL, warnings);
 			case get_format_specifier<int16>() :
 				i16 = PyGLM_Number_FromPyObject<int16>(obj2);
-				return glmArray_modO_T<int16>(arr1, &i16, 1, NULL);
+				return glmArray_modO_T<int16>(arr1, &i16, 1, NULL, warnings);
 			case get_format_specifier<uint16>() :
 				u16 = PyGLM_Number_FromPyObject<uint16>(obj2);
-				return glmArray_modO_T<uint16>(arr1, &u16, 1, NULL);
+				return glmArray_modO_T<uint16>(arr1, &u16, 1, NULL, warnings);
 			case get_format_specifier<int8>() :
 				i8 = PyGLM_Number_FromPyObject<int8>(obj2);
-				return glmArray_modO_T<int8>(arr1, &i8, 1, NULL);
+				return glmArray_modO_T<int8>(arr1, &i8, 1, NULL, warnings);
 			case get_format_specifier<uint8>() :
 				u8 = PyGLM_Number_FromPyObject<uint8>(obj2);
-				return glmArray_modO_T<uint8>(arr1, &u8, 1, NULL);
+				return glmArray_modO_T<uint8>(arr1, &u8, 1, NULL, warnings);
 			}
 		}
 
@@ -5931,25 +5993,25 @@ static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2) {
 			if (arr1->glmType == PyGLM_TYPE_CTYPES || pto->glmType == PyGLM_TYPE_CTYPES || arr1->subtype == pto->subtype) {
 				switch (arr1->format) {
 				case get_format_specifier<float>() :
-					return glmArray_modO_T<float>(arr1, (float*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<float>(arr1, (float*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<double>() :
-					return glmArray_modO_T<double>(arr1, (double*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<double>(arr1, (double*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int64>() :
-					return glmArray_modO_T<int64>(arr1, (int64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<int64>(arr1, (int64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint64>() :
-					return glmArray_modO_T<uint64>(arr1, (uint64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<uint64>(arr1, (uint64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int32>() :
-					return glmArray_modO_T<int32>(arr1, (int32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<int32>(arr1, (int32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint32>() :
-					return glmArray_modO_T<uint32>(arr1, (uint32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<uint32>(arr1, (uint32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int16>() :
-					return glmArray_modO_T<int16>(arr1, (int16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<int16>(arr1, (int16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint16>() :
-					return glmArray_modO_T<uint16>(arr1, (uint16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<uint16>(arr1, (uint16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int8>() :
-					return glmArray_modO_T<int8>(arr1, (int8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<int8>(arr1, (int8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint8>() :
-					return glmArray_modO_T<uint8>(arr1, (uint8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_modO_T<uint8>(arr1, (uint8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				}
 			}
 			PyErr_SetString(PyExc_ValueError, "The given array and object are not compatible.");
@@ -5982,34 +6044,34 @@ static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2) {
 			switch (arr2->format) {
 			case get_format_specifier<float>() :
 				f = PyGLM_Number_FromPyObject<float>(obj1);
-				return glmArray_rmodO_T<float>(arr2, &f, 1, NULL);
+				return glmArray_rmodO_T<float>(arr2, &f, 1, NULL, warnings);
 			case get_format_specifier<double>() :
 				d = PyGLM_Number_FromPyObject<double>(obj1);
-				return glmArray_rmodO_T<double>(arr2, &d, 1, NULL);
+				return glmArray_rmodO_T<double>(arr2, &d, 1, NULL, warnings);
 			case get_format_specifier<int64>() :
 				i64 = PyGLM_Number_FromPyObject<int64>(obj1);
-				return glmArray_rmodO_T<int64>(arr2, &i64, 1, NULL);
+				return glmArray_rmodO_T<int64>(arr2, &i64, 1, NULL, warnings);
 			case get_format_specifier<uint64>() :
 				u64 = PyGLM_Number_FromPyObject<uint64>(obj1);
-				return glmArray_rmodO_T<uint64>(arr2, &u64, 1, NULL);
+				return glmArray_rmodO_T<uint64>(arr2, &u64, 1, NULL, warnings);
 			case get_format_specifier<int32>() :
 				i32 = PyGLM_Number_FromPyObject<int32>(obj1);
-				return glmArray_rmodO_T<int32>(arr2, &i32, 1, NULL);
+				return glmArray_rmodO_T<int32>(arr2, &i32, 1, NULL, warnings);
 			case get_format_specifier<uint32>() :
 				u32 = PyGLM_Number_FromPyObject<uint32>(obj1);
-				return glmArray_rmodO_T<uint32>(arr2, &u32, 1, NULL);
+				return glmArray_rmodO_T<uint32>(arr2, &u32, 1, NULL, warnings);
 			case get_format_specifier<int16>() :
 				i16 = PyGLM_Number_FromPyObject<int16>(obj1);
-				return glmArray_rmodO_T<int16>(arr2, &i16, 1, NULL);
+				return glmArray_rmodO_T<int16>(arr2, &i16, 1, NULL, warnings);
 			case get_format_specifier<uint16>() :
 				u16 = PyGLM_Number_FromPyObject<uint16>(obj1);
-				return glmArray_rmodO_T<uint16>(arr2, &u16, 1, NULL);
+				return glmArray_rmodO_T<uint16>(arr2, &u16, 1, NULL, warnings);
 			case get_format_specifier<int8>() :
 				i8 = PyGLM_Number_FromPyObject<int8>(obj1);
-				return glmArray_rmodO_T<int8>(arr2, &i8, 1, NULL);
+				return glmArray_rmodO_T<int8>(arr2, &i8, 1, NULL, warnings);
 			case get_format_specifier<uint8>() :
 				u8 = PyGLM_Number_FromPyObject<uint8>(obj1);
-				return glmArray_rmodO_T<uint8>(arr2, &u8, 1, NULL);
+				return glmArray_rmodO_T<uint8>(arr2, &u8, 1, NULL, warnings);
 			}
 		}
 
@@ -6029,25 +6091,25 @@ static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2) {
 			if (arr2->glmType == PyGLM_TYPE_CTYPES || pto->glmType == PyGLM_TYPE_CTYPES || arr2->subtype == pto->subtype) {
 				switch (arr2->format) {
 				case get_format_specifier<float>() :
-					return glmArray_rmodO_T<float>(arr2, (float*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<float>(arr2, (float*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<double>() :
-					return glmArray_rmodO_T<double>(arr2, (double*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<double>(arr2, (double*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int64>() :
-					return glmArray_rmodO_T<int64>(arr2, (int64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<int64>(arr2, (int64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint64>() :
-					return glmArray_rmodO_T<uint64>(arr2, (uint64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<uint64>(arr2, (uint64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int32>() :
-					return glmArray_rmodO_T<int32>(arr2, (int32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<int32>(arr2, (int32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint32>() :
-					return glmArray_rmodO_T<uint32>(arr2, (uint32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<uint32>(arr2, (uint32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int16>() :
-					return glmArray_rmodO_T<int16>(arr2, (int16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<int16>(arr2, (int16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint16>() :
-					return glmArray_rmodO_T<uint16>(arr2, (uint16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<uint16>(arr2, (uint16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int8>() :
-					return glmArray_rmodO_T<int8>(arr2, (int8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<int8>(arr2, (int8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint8>() :
-					return glmArray_rmodO_T<uint8>(arr2, (uint8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rmodO_T<uint8>(arr2, (uint8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				}
 			}
 			PyErr_SetString(PyExc_ValueError, "The given array and object are not compatible.");
@@ -8463,7 +8525,7 @@ static PyObject* glmArray_or(PyObject* obj1, PyObject* obj2) {
 }
 
 template<typename T>
-static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2) {
+static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2, glmArrayDivisionWarnings& warnings) {
 	if (PyErr_Occurred()) return NULL;
 	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
 	if (!result) return NULL;
@@ -8511,10 +8573,7 @@ static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2) {
 		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
 			T b = arr2DataPtr[i * arr2Ratio + (j % arr2Ratio)];
 
-			if (b == (T)0) {
-				PyGLM_ZERO_DIVISION_ERROR_T(T);
-				if (PyErr_Occurred()) return NULL;
-			}
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
 
 			outArrayDataPtr[outArrayIndex++] = arr1DataPtr[i * arr1Ratio + (j % arr1Ratio)] / b;
 		}
@@ -8524,7 +8583,7 @@ static PyObject* glmArray_div_T(glmArray* arr1, glmArray* arr2) {
 }
 
 template<typename T>
-static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
+static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto, glmArrayDivisionWarnings& warnings) {
 	if (PyErr_Occurred()) return NULL;
 	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
 	if (!result) return NULL;
@@ -8571,10 +8630,7 @@ static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
 			T b = o[j % o_size];
 
-			if (b == (T)0) {
-				PyGLM_ZERO_DIVISION_ERROR_T(T);
-				if (PyErr_Occurred()) return NULL;
-			}
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
 
 			outArrayDataPtr[outArrayIndex++] = arrDataPtr[i * arrRatio + (j % arrRatio)] / b;
 		}
@@ -8584,7 +8640,7 @@ static PyObject* glmArray_divO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTy
 }
 
 template<typename T>
-static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto) {
+static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMTypeObject* pto, glmArrayDivisionWarnings& warnings) {
 	if (PyErr_Occurred()) return NULL;
 	PyGLMOwnedRef result(glmArray_new(&glmArrayType, NULL, NULL));
 	if (!result) return NULL;
@@ -8631,10 +8687,7 @@ static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 		for (Py_ssize_t j = 0; j < outArrayRatio; j++) {
 			T b = arrDataPtr[i * arrRatio + (j % arrRatio)];
 			
-			if (b == (T)0) {
-				PyGLM_ZERO_DIVISION_ERROR_T(T);
-				if (PyErr_Occurred()) return NULL;
-			}
+			if (b == (T)0 && !warnings.zero_divisor<T>()) return NULL;
 
 			outArrayDataPtr[outArrayIndex++] = o[j % o_size] / b;
 		}
@@ -8643,7 +8696,7 @@ static PyObject* glmArray_rdivO_T(glmArray* arr, T* o, Py_ssize_t o_size, PyGLMT
 	return result.release();
 }
 
-static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2) {
+static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2, glmArrayDivisionWarnings& warnings) {
 	if (PyObject_TypeCheck(obj1, &glmArrayType)) {
 		// obj1 is an array
 
@@ -8676,25 +8729,25 @@ static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2) {
 			if (arr1->glmType == PyGLM_TYPE_CTYPES || arr2->glmType == PyGLM_TYPE_CTYPES || arr1->subtype == arr2->subtype) {
 				switch (arr1->format) {
 					case get_format_specifier<float>() :
-						return glmArray_div_T<float>(arr1, arr2);
+						return glmArray_div_T<float>(arr1, arr2, warnings);
 					case get_format_specifier<double>() :
-						return glmArray_div_T<double>(arr1, arr2);
+						return glmArray_div_T<double>(arr1, arr2, warnings);
 					case get_format_specifier<int64>() :
-						return glmArray_div_T<int64>(arr1, arr2);
+						return glmArray_div_T<int64>(arr1, arr2, warnings);
 					case get_format_specifier<uint64>() :
-						return glmArray_div_T<uint64>(arr1, arr2);
+						return glmArray_div_T<uint64>(arr1, arr2, warnings);
 					case get_format_specifier<int32>() :
-						return glmArray_div_T<int32>(arr1, arr2);
+						return glmArray_div_T<int32>(arr1, arr2, warnings);
 					case get_format_specifier<uint32>() :
-						return glmArray_div_T<uint32>(arr1, arr2);
+						return glmArray_div_T<uint32>(arr1, arr2, warnings);
 					case get_format_specifier<int16>() :
-						return glmArray_div_T<int16>(arr1, arr2);
+						return glmArray_div_T<int16>(arr1, arr2, warnings);
 					case get_format_specifier<uint16>() :
-						return glmArray_div_T<uint16>(arr1, arr2);
+						return glmArray_div_T<uint16>(arr1, arr2, warnings);
 					case get_format_specifier<int8>() :
-						return glmArray_div_T<int8>(arr1, arr2);
+						return glmArray_div_T<int8>(arr1, arr2, warnings);
 					case get_format_specifier<uint8>() :
-						return glmArray_div_T<uint8>(arr1, arr2);
+						return glmArray_div_T<uint8>(arr1, arr2, warnings);
 				}
 			}
 			PyErr_SetString(PyExc_ValueError, "The given arrays are not compatible.");
@@ -8717,34 +8770,34 @@ static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2) {
 			switch (arr1->format) {
 			case get_format_specifier<float>() :
 				f = PyGLM_Number_FromPyObject<float>(obj2);
-				return glmArray_divO_T<float>(arr1, &f, 1, NULL);
+				return glmArray_divO_T<float>(arr1, &f, 1, NULL, warnings);
 			case get_format_specifier<double>() :
 				d = PyGLM_Number_FromPyObject<double>(obj2);
-				return glmArray_divO_T<double>(arr1, &d, 1, NULL);
+				return glmArray_divO_T<double>(arr1, &d, 1, NULL, warnings);
 			case get_format_specifier<int64>() :
 				i64 = PyGLM_Number_FromPyObject<int64>(obj2);
-				return glmArray_divO_T<int64>(arr1, &i64, 1, NULL);
+				return glmArray_divO_T<int64>(arr1, &i64, 1, NULL, warnings);
 			case get_format_specifier<uint64>() :
 				u64 = PyGLM_Number_FromPyObject<uint64>(obj2);
-				return glmArray_divO_T<uint64>(arr1, &u64, 1, NULL);
+				return glmArray_divO_T<uint64>(arr1, &u64, 1, NULL, warnings);
 			case get_format_specifier<int32>() :
 				i32 = PyGLM_Number_FromPyObject<int32>(obj2);
-				return glmArray_divO_T<int32>(arr1, &i32, 1, NULL);
+				return glmArray_divO_T<int32>(arr1, &i32, 1, NULL, warnings);
 			case get_format_specifier<uint32>() :
 				u32 = PyGLM_Number_FromPyObject<uint32>(obj2);
-				return glmArray_divO_T<uint32>(arr1, &u32, 1, NULL);
+				return glmArray_divO_T<uint32>(arr1, &u32, 1, NULL, warnings);
 			case get_format_specifier<int16>() :
 				i16 = PyGLM_Number_FromPyObject<int16>(obj2);
-				return glmArray_divO_T<int16>(arr1, &i16, 1, NULL);
+				return glmArray_divO_T<int16>(arr1, &i16, 1, NULL, warnings);
 			case get_format_specifier<uint16>() :
 				u16 = PyGLM_Number_FromPyObject<uint16>(obj2);
-				return glmArray_divO_T<uint16>(arr1, &u16, 1, NULL);
+				return glmArray_divO_T<uint16>(arr1, &u16, 1, NULL, warnings);
 			case get_format_specifier<int8>() :
 				i8 = PyGLM_Number_FromPyObject<int8>(obj2);
-				return glmArray_divO_T<int8>(arr1, &i8, 1, NULL);
+				return glmArray_divO_T<int8>(arr1, &i8, 1, NULL, warnings);
 			case get_format_specifier<uint8>() :
 				u8 = PyGLM_Number_FromPyObject<uint8>(obj2);
-				return glmArray_divO_T<uint8>(arr1, &u8, 1, NULL);
+				return glmArray_divO_T<uint8>(arr1, &u8, 1, NULL, warnings);
 			}
 		}
 
@@ -8764,25 +8817,25 @@ static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2) {
 			if (arr1->glmType == PyGLM_TYPE_CTYPES || pto->glmType == PyGLM_TYPE_CTYPES || arr1->subtype == pto->subtype) {
 				switch (arr1->format) {
 				case get_format_specifier<float>() :
-					return glmArray_divO_T<float>(arr1, (float*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<float>(arr1, (float*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<double>() :
-					return glmArray_divO_T<double>(arr1, (double*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<double>(arr1, (double*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int64>() :
-					return glmArray_divO_T<int64>(arr1, (int64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<int64>(arr1, (int64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint64>() :
-					return glmArray_divO_T<uint64>(arr1, (uint64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<uint64>(arr1, (uint64*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int32>() :
-					return glmArray_divO_T<int32>(arr1, (int32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<int32>(arr1, (int32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint32>() :
-					return glmArray_divO_T<uint32>(arr1, (uint32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<uint32>(arr1, (uint32*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int16>() :
-					return glmArray_divO_T<int16>(arr1, (int16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<int16>(arr1, (int16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint16>() :
-					return glmArray_divO_T<uint16>(arr1, (uint16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<uint16>(arr1, (uint16*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int8>() :
-					return glmArray_divO_T<int8>(arr1, (int8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<int8>(arr1, (int8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint8>() :
-					return glmArray_divO_T<uint8>(arr1, (uint8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_divO_T<uint8>(arr1, (uint8*)(pto->getDataOf(obj2)), pto->itemSize / pto->dtSize, pto, warnings);
 				}
 			}
 			PyErr_SetString(PyExc_ValueError, "The given array and object are not compatible.");
@@ -8815,34 +8868,34 @@ static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2) {
 			switch (arr2->format) {
 			case get_format_specifier<float>() :
 				f = PyGLM_Number_FromPyObject<float>(obj1);
-				return glmArray_rdivO_T<float>(arr2, &f, 1, NULL);
+				return glmArray_rdivO_T<float>(arr2, &f, 1, NULL, warnings);
 			case get_format_specifier<double>() :
 				d = PyGLM_Number_FromPyObject<double>(obj1);
-				return glmArray_rdivO_T<double>(arr2, &d, 1, NULL);
+				return glmArray_rdivO_T<double>(arr2, &d, 1, NULL, warnings);
 			case get_format_specifier<int64>() :
 				i64 = PyGLM_Number_FromPyObject<int64>(obj1);
-				return glmArray_rdivO_T<int64>(arr2, &i64, 1, NULL);
+				return glmArray_rdivO_T<int64>(arr2, &i64, 1, NULL, warnings);
 			case get_format_specifier<uint64>() :
 				u64 = PyGLM_Number_FromPyObject<uint64>(obj1);
-				return glmArray_rdivO_T<uint64>(arr2, &u64, 1, NULL);
+				return glmArray_rdivO_T<uint64>(arr2, &u64, 1, NULL, warnings);
 			case get_format_specifier<int32>() :
 				i32 = PyGLM_Number_FromPyObject<int32>(obj1);
-				return glmArray_rdivO_T<int32>(arr2, &i32, 1, NULL);
+				return glmArray_rdivO_T<int32>(arr2, &i32, 1, NULL, warnings);
 			case get_format_specifier<uint32>() :
 				u32 = PyGLM_Number_FromPyObject<uint32>(obj1);
-				return glmArray_rdivO_T<uint32>(arr2, &u32, 1, NULL);
+				return glmArray_rdivO_T<uint32>(arr2, &u32, 1, NULL, warnings);
 			case get_format_specifier<int16>() :
 				i16 = PyGLM_Number_FromPyObject<int16>(obj1);
-				return glmArray_rdivO_T<int16>(arr2, &i16, 1, NULL);
+				return glmArray_rdivO_T<int16>(arr2, &i16, 1, NULL, warnings);
 			case get_format_specifier<uint16>() :
 				u16 = PyGLM_Number_FromPyObject<uint16>(obj1);
-				return glmArray_rdivO_T<uint16>(arr2, &u16, 1, NULL);
+				return glmArray_rdivO_T<uint16>(arr2, &u16, 1, NULL, warnings);
 			case get_format_specifier<int8>() :
 				i8 = PyGLM_Number_FromPyObject<int8>(obj1);
-				return glmArray_rdivO_T<int8>(arr2, &i8, 1, NULL);
+				return glmArray_rdivO_T<int8>(arr2, &i8, 1, NULL, warnings);
 			case get_format_specifier<uint8>() :
 				u8 = PyGLM_Number_FromPyObject<uint8>(obj1);
-				return glmArray_rdivO_T<uint8>(arr2, &u8, 1, NULL);
+				return glmArray_rdivO_T<uint8>(arr2, &u8, 1, NULL, warnings);
 			}
 		}
 
@@ -8862,25 +8915,25 @@ static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2) {
 			if (arr2->glmType == PyGLM_TYPE_CTYPES || pto->glmType == PyGLM_TYPE_CTYPES || arr2->subtype == pto->subtype) {
 				switch (arr2->format) {
 				case get_format_specifier<float>() :
-					return glmArray_rdivO_T<float>(arr2, (float*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<float>(arr2, (float*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<double>() :
-					return glmArray_rdivO_T<double>(arr2, (double*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<double>(arr2, (double*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int64>() :
-					return glmArray_rdivO_T<int64>(arr2, (int64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<int64>(arr2, (int64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint64>() :
-					return glmArray_rdivO_T<uint64>(arr2, (uint64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<uint64>(arr2, (uint64*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int32>() :
-					return glmArray_rdivO_T<int32>(arr2, (int32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<int32>(arr2, (int32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint32>() :
-					return glmArray_rdivO_T<uint32>(arr2, (uint32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<uint32>(arr2, (uint32*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int16>() :
-					return glmArray_rdivO_T<int16>(arr2, (int16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<int16>(arr2, (int16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint16>() :
-					return glmArray_rdivO_T<uint16>(arr2, (uint16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<uint16>(arr2, (uint16*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<int8>() :
-					return glmArray_rdivO_T<int8>(arr2, (int8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<int8>(arr2, (int8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				case get_format_specifier<uint8>() :
-					return glmArray_rdivO_T<uint8>(arr2, (uint8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto);
+					return glmArray_rdivO_T<uint8>(arr2, (uint8*)(pto->getDataOf(obj1)), pto->itemSize / pto->dtSize, pto, warnings);
 				}
 			}
 			PyErr_SetString(PyExc_ValueError, "The given array and object are not compatible.");

@@ -312,6 +312,33 @@ static T PyGLM_Number_FromPyObject(PyObject* value) {
 	return (T)0;
 }
 
+// These inputs take the direct paths in PyGLM_Number_FromPyObject. Keep
+// overflow warnings and user-defined conversions outside storage locks.
+template<typename T>
+static bool PyGLM_Number_CanConvertWithoutCallbacks(PyObject* value) {
+	if (PyFloat_Check(value) || PyBool_Check(value)) return true;
+	if (!PyLong_Check(value)) return false;
+
+	int overflow;
+	if (std::numeric_limits<T>::is_iec559) {
+		PyLong_AsLongLongAndOverflow(value, &overflow);
+		if (overflow <= 0) return overflow == 0;
+	}
+	else if (std::is_signed<T>::value) {
+		if (std::is_same<T, long long>::value) PyLong_AsLongLongAndOverflow(value, &overflow);
+		else PyLong_AsLongAndOverflow(value, &overflow);
+		return overflow == 0;
+	}
+
+	const auto converted = PyLong_AsUnsignedLongLong(value);
+	if (converted == std::numeric_limits<unsigned long long>::max() && PyErr_Occurred()) {
+		PyErr_Clear();
+		return false;
+	}
+	return std::numeric_limits<T>::is_iec559 || std::is_same<T, unsigned long long>::value ||
+		converted <= std::numeric_limits<unsigned long>::max();
+}
+
 template<typename T>
 static bool PyGLM_read_ctypes_scalar(PyObject* scalar, T& result, PyTypeObject* scalarType = NULL) {
 	PyGLMOwnedRef value;

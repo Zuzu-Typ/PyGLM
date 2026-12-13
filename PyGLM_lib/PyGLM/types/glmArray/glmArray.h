@@ -117,22 +117,22 @@ static PyMappingMethods glmArrayMapMethods = {
 	(objobjargproc)glmArray_mp_ass_subscript,	// mp_ass_subscript
 };
 static PyNumberMethods glmArrayNumMethods = {
-	glmArray_arithmetic_locked<binaryfunc, glmArray_add>, // nb_add
-	glmArray_arithmetic_locked<binaryfunc, glmArray_sub>, // nb_subtract
-	glmArray_arithmetic_locked<binaryfunc, glmArray_mul>, // nb_multiply
-	glmArray_arithmetic_locked<binaryfunc, glmArray_mod, true>, // nb_remainder
+	glmArray_binary_arithmetic<glmArray_add>, // nb_add
+	glmArray_binary_arithmetic<glmArray_sub>, // nb_subtract
+	glmArray_binary_arithmetic<glmArray_mul>, // nb_multiply
+	glmArray_division_arithmetic<glmArray_mod>, // nb_remainder
 	0, //nb_divmod
-	glmArray_arithmetic_locked<ternaryfunc, glmArray_pow, false, PyObject*>, // nb_power
+	glmArray_power_arithmetic, // nb_power
 	(unaryfunc)glmArray_neg,//(unaryfunc)mat_neg<2, 2, float>, //nb_negative
 	(unaryfunc)glmArray_pos,//(unaryfunc)mat_pos<2, 2, float>, //nb_positive
 	(unaryfunc)glmArray_abs, //nb_absolute
 	0, //nb_bool
 	(unaryfunc)glmArray_inv, //nb_invert
-	glmArray_arithmetic_locked<binaryfunc, glmArray_lshift>, // nb_lshift
-	glmArray_arithmetic_locked<binaryfunc, glmArray_rshift>, // nb_rshift
-	glmArray_arithmetic_locked<binaryfunc, glmArray_and>, // nb_and
-	glmArray_arithmetic_locked<binaryfunc, glmArray_xor>, // nb_xor
-	glmArray_arithmetic_locked<binaryfunc, glmArray_or>, // nb_or
+	glmArray_binary_arithmetic<glmArray_lshift>, // nb_lshift
+	glmArray_binary_arithmetic<glmArray_rshift>, // nb_rshift
+	glmArray_binary_arithmetic<glmArray_and>, // nb_and
+	glmArray_binary_arithmetic<glmArray_xor>, // nb_xor
+	glmArray_binary_arithmetic<glmArray_or>, // nb_or
 	0, //nb_int
 	0, //nb_reserved
 	0, //nb_float
@@ -147,7 +147,7 @@ static PyNumberMethods glmArrayNumMethods = {
 	0, //nb_inplace_xor
 	0, //nb_inplace_or
 	0, //nb_floor_divide
-	glmArray_arithmetic_locked<binaryfunc, glmArray_div, true>, // nb_true_divide
+	glmArray_division_arithmetic<glmArray_div>, // nb_true_divide
 	0, //nb_inplace_floor_divide
 	0,//(binaryfunc)matsq_idiv<2, 2, float>, //nb_inplace_true_divide
 	0, //nb_index

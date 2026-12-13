@@ -211,8 +211,15 @@ PyDoc_STRVAR(glmArray_sort_docstr,
 
 static PyObject* glmArray_sort(glmArray* self, PyObject* func);
 
-template<typename Operator, Operator operation, bool float_division_warning = false, typename... ExtraArgs>
-static PyObject* glmArray_arithmetic_locked(PyObject* left, PyObject* right, ExtraArgs... extra);
+template<binaryfunc operation>
+static PyObject* glmArray_binary_arithmetic(PyObject* left, PyObject* right);
+
+static PyObject* glmArray_power_arithmetic(PyObject* left, PyObject* right, PyObject* modulus);
+
+struct glmArrayDivisionWarnings;
+
+template<PyObject* (*operation)(PyObject*, PyObject*, glmArrayDivisionWarnings&)>
+static PyObject* glmArray_division_arithmetic(PyObject* left, PyObject* right);
 
 static PyObject* glmArray_add(PyObject* obj1, PyObject* obj2);
 
@@ -220,7 +227,7 @@ static PyObject* glmArray_sub(PyObject* obj1, PyObject* obj2);
 
 static PyObject* glmArray_mul(PyObject* obj1, PyObject* obj2);
 
-static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2);
+static PyObject* glmArray_mod(PyObject* obj1, PyObject* obj2, glmArrayDivisionWarnings& warnings);
 
 static PyObject* glmArray_pow(PyObject* obj1, PyObject* obj2, PyObject* obj3);
 
@@ -242,4 +249,4 @@ static PyObject* glmArray_xor(PyObject* obj1, PyObject* obj2);
 
 static PyObject* glmArray_or(PyObject* obj1, PyObject* obj2);
 
-static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2);
+static PyObject* glmArray_div(PyObject* obj1, PyObject* obj2, glmArrayDivisionWarnings& warnings);
