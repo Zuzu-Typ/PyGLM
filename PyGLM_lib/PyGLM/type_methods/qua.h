@@ -260,99 +260,67 @@ qua_matmul(PyObject* obj1, PyObject* obj2)
 	return out;
 }
 
+template<typename T, typename Update>
+static bool qua_try_update(qua<T>* self, PyObject* other, Update update) {
+	return PyGLM_Qua_CheckExact(T, reinterpret_cast<PyObject*>(self)) &&
+		PyGLM_Qua_CheckExact(T, other) &&
+		PyGLM_update_native(self, reinterpret_cast<qua<T>*>(other), update);
+}
+
 // inplace
-// binaryfunc
-template<typename T, typename Operation>
-static bool qua_update_exact(qua<T>* self, PyObject* other, Operation update) {
-#ifdef Py_GIL_DISABLED
-	if (PyGLM_Qua_CheckExact(T, (PyObject*)self) && PyGLM_Qua_CheckExact(T, other)) {
-		Py_BEGIN_CRITICAL_SECTION2((PyObject*)self, other);
-		self->super_type = update(self->super_type, reinterpret_cast<qua<T>*>(other)->super_type);
-		Py_END_CRITICAL_SECTION2();
-		return true;
-	}
-#endif
-	return false;
+template<typename T>
+static PyObject*
+qua_iadd(qua<T>* self, PyObject* other)
+{
+	if (qua_try_update(self, other, PyGLMInplaceAdd{})) return PyGLM_inplace_result(self);
+	return PyGLM_store_inplace_result<qua<T>>(self,
+		PyGLMOwnedRef(qua_add<T>(reinterpret_cast<PyObject*>(self), other)));
 }
 
 template<typename T>
-static PyObject *
-qua_iadd(qua<T> *self, PyObject *obj)
+static PyObject*
+qua_isub(qua<T>* self, PyObject* other)
 {
-	if (qua_update_exact(self, obj, [](const glm::qua<T>& a, const glm::qua<T>& b) { return a + b; })) {
-		return PyGLM_INCREF((PyObject*)self);
-	}
-	qua<T> * temp = (qua<T>*)qua_add<T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	if (qua_try_update(self, other, PyGLMInplaceSubtract{})) return PyGLM_inplace_result(self);
+	return PyGLM_store_inplace_result<qua<T>>(self,
+		PyGLMOwnedRef(qua_sub<T>(reinterpret_cast<PyObject*>(self), other)));
 }
 
 template<typename T>
-static PyObject *
-qua_isub(qua<T> *self, PyObject *obj)
-{
-	if (qua_update_exact(self, obj, [](const glm::qua<T>& a, const glm::qua<T>& b) { return a - b; })) {
-		return PyGLM_INCREF((PyObject*)self);
-	}
-	qua<T> * temp = (qua<T>*)qua_sub<T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+static bool qua_try_multiply(qua<T>* self, PyObject* other) {
+	return qua_try_update(self, other, PyGLMInplaceMultiply{}) ||
+		(PyGLM_Qua_CheckExact(T, reinterpret_cast<PyObject*>(self)) &&
+			PyGLM_update_scalar<T>(self, other, PyGLMInplaceMultiply{}));
 }
 
 template<typename T>
-static PyObject *
-qua_imul(qua<T> *self, PyObject *obj)
+static PyObject*
+qua_imul(qua<T>* self, PyObject* other)
 {
-	if (qua_update_exact(self, obj, [](const glm::qua<T>& a, const glm::qua<T>& b) { return a * b; })) {
-		return PyGLM_INCREF((PyObject*)self);
-	}
-	qua<T> * temp = (qua<T>*)qua_mul<T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	if (!PyGLM_Qua_Check(T, temp)) {
-		Py_DECREF(temp);
-		Py_RETURN_NOTIMPLEMENTED;
-	}
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	if (qua_try_multiply(self, other)) return PyGLM_inplace_result(self);
+	PyGLMOwnedRef result(qua_mul<T>(reinterpret_cast<PyObject*>(self), other));
+	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
+	if (!PyGLM_Qua_Check(T, result.get())) Py_RETURN_NOTIMPLEMENTED;
+	return PyGLM_store_inplace_result<qua<T>>(self, std::move(result));
 }
 
 template<typename T>
-static PyObject *
-qua_idiv(qua<T> *self, PyObject *obj)
+static PyObject*
+qua_idiv(qua<T>* self, PyObject* other)
 {
-	qua<T> * temp = (qua<T>*)qua_div<T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	auto* object = reinterpret_cast<PyObject*>(self);
+	if (PyGLM_Qua_CheckExact(T, object) &&
+		PyGLM_update_scalar<T>(self, other, PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}))) {
+		return PyGLM_inplace_result(self);
+	}
+	return PyGLM_store_inplace_result<qua<T>>(self, PyGLMOwnedRef(qua_div<T>(object, other)));
 }
 
 template<typename T>
 static PyObject*
 qua_imatmul(qua<T>* self, PyObject* obj)
 {
+	if (qua_try_multiply(self, obj)) return PyGLM_inplace_result(self);
 	qua<T>* temp = (qua<T>*)qua_matmul((PyObject*)self, obj);
 
 	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;

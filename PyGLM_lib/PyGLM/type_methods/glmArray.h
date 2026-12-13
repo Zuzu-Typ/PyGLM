@@ -190,27 +190,30 @@ static PyObject* glmArray_division_arithmetic(PyObject* left, PyObject* right) {
 	return glmArray_arithmetic(left, right, operation);
 }
 
-// Commit a fully prepared array in one step. The temporary then owns the old
-// storage and releases it after the lock is dropped.
+// The caller holds the layout lock. Leave the old storage in replacement
+// so its references can be released after unlocking.
+static bool glmArray_replace_storage_locked(glmArray* self, glmArray* replacement) {
+	if (self->exports != 0) return false;
+	std::swap(self->format, replacement->format);
+	std::swap(self->shape, replacement->shape);
+	std::swap(self->glmType, replacement->glmType);
+	std::swap(self->nBytes, replacement->nBytes);
+	std::swap(self->itemCount, replacement->itemCount);
+	std::swap(self->dtSize, replacement->dtSize);
+	std::swap(self->itemSize, replacement->itemSize);
+	std::swap(self->subtype, replacement->subtype);
+	std::swap(self->reference, replacement->reference);
+	std::swap(self->readonly, replacement->readonly);
+	std::swap(self->data, replacement->data);
+	std::swap(self->backing_view, replacement->backing_view);
+	std::swap(self->shared_owner, replacement->shared_owner);
+	return true;
+}
+
 static int glmArray_replace_storage(glmArray* self, glmArray* replacement) {
 	{
 		const PyGLMLock guard(self->lock);
-		if (self->exports == 0) {
-			std::swap(self->format, replacement->format);
-			std::swap(self->shape, replacement->shape);
-			std::swap(self->glmType, replacement->glmType);
-			std::swap(self->nBytes, replacement->nBytes);
-			std::swap(self->itemCount, replacement->itemCount);
-			std::swap(self->dtSize, replacement->dtSize);
-			std::swap(self->itemSize, replacement->itemSize);
-			std::swap(self->subtype, replacement->subtype);
-			std::swap(self->reference, replacement->reference);
-			std::swap(self->readonly, replacement->readonly);
-			std::swap(self->data, replacement->data);
-			std::swap(self->backing_view, replacement->backing_view);
-			std::swap(self->shared_owner, replacement->shared_owner);
-			return 0;
-		}
+		if (glmArray_replace_storage_locked(self, replacement)) return 0;
 	}
 	PyErr_SetString(PyExc_BufferError, "Cannot replace array storage while it is exported.");
 	return -1;
@@ -1792,17 +1795,8 @@ glmArray_len(glmArray* self) {
 	return self->itemCount;
 }
 
-static PyObject* glmArray_concat(PyObject* obj1, PyObject* obj2) {
-	if (!PyObject_TypeCheck(obj1, &glmArrayType) || !PyObject_TypeCheck(obj2, &glmArrayType)) {
-		PyGLM_TYPEERROR_2O("invalid argument type(s) for concat(): ", obj1, obj2);
-		return NULL;
-	}
-
-	glmArray* arr1 = (glmArray*)obj1;
-	glmArray* arr2 = (glmArray*)obj2;
-	const glmArrayPin pin1(arr1);
-	const glmArrayPin pin2(arr2);
-
+// These copies read layout and values while the caller holds both locks.
+static PyObject* glmArray_concat_copy(const glmArray* arr1, const glmArray* arr2) {
 	if (arr1->subtype != arr2->subtype) {
 		PyErr_SetString(PyExc_ValueError, "the given arrays are incompatible");
 		return NULL;
@@ -1837,73 +1831,111 @@ static PyObject* glmArray_concat(PyObject* obj1, PyObject* obj2) {
 		Py_DECREF(out);
 		return PyErr_NoMemory();
 	}
-	{
-		const PyGLMObjectLockPair guard(arr1->values_owner(), arr2->values_owner());
-		if (arr1->nBytes > 0) memcpy(out->data, arr1->data, arr1->nBytes);
-		if (arr2->nBytes > 0) memcpy(static_cast<char*>(out->data) + arr1->nBytes, arr2->data, arr2->nBytes);
-	}
+	if (arr1->nBytes > 0) memcpy(out->data, arr1->data, arr1->nBytes);
+	if (arr2->nBytes > 0) memcpy(static_cast<char*>(out->data) + arr1->nBytes, arr2->data, arr2->nBytes);
+	return reinterpret_cast<PyObject*>(out);
+}
 
-	return (PyObject*)out;
+static PyObject* glmArray_concat(PyObject* obj1, PyObject* obj2) {
+	if (!PyObject_TypeCheck(obj1, &glmArrayType) || !PyObject_TypeCheck(obj2, &glmArrayType)) {
+		PyGLM_TYPEERROR_2O("invalid argument type(s) for concat(): ", obj1, obj2);
+		return NULL;
+	}
+	auto* left = reinterpret_cast<glmArray*>(obj1);
+	auto* right = reinterpret_cast<glmArray*>(obj2);
+	const PyGLMLockPair layout(left->lock, right->lock);
+	const PyGLMObjectLockPair values(left->values_owner(), right->values_owner());
+	return glmArray_concat_copy(left, right);
+}
+
+static bool glmArray_repeat_count(PyObject* count, Py_ssize_t& copies) {
+	if (!PyLong_Check(count)) {
+		PyGLM_TYPEERROR_O("Invalid argument type for repeat(): Expected int, got ", count);
+		return false;
+	}
+	copies = PyLong_AsSsize_t(count);
+	if (copies >= 0) return true;
+	if (!PyErr_Occurred()) PyErr_SetString(PyExc_AssertionError, "count must not be negative");
+	return false;
+}
+
+static PyObject* glmArray_repeat_copy(const glmArray* self, Py_ssize_t copies) {
+	if (copies != 0 &&
+		(self->nBytes > PY_SSIZE_T_MAX / copies || self->itemCount > PY_SSIZE_T_MAX / copies)) {
+		PyErr_SetString(PyExc_OverflowError, "Repeated array is too large.");
+		return NULL;
+	}
+	auto* out = reinterpret_cast<glmArray*>(glmArrayType.tp_alloc(&glmArrayType, 0));
+	if (out == NULL) return NULL;
+
+	out->dtSize = self->dtSize;
+	out->format = self->format;
+	out->glmType = self->glmType;
+	out->itemCount = self->itemCount * copies;
+	out->itemSize = self->itemSize;
+	out->nBytes = self->nBytes * copies;
+	memcpy(out->shape, self->shape, sizeof(out->shape));
+	out->subtype = self->subtype;
+
+	out->data = PyMem_Malloc(out->nBytes);
+	if (out->data == NULL) {
+		Py_DECREF(out);
+		return PyErr_NoMemory();
+	}
+	if (out->nBytes > 0) {
+		memcpy(out->data, self->data, self->nBytes);
+		for (Py_ssize_t i = 1; i < copies;) {
+			const auto copy_count = std::min(i, copies - i);
+			memcpy(static_cast<char*>(out->data) + i * self->nBytes, out->data, copy_count * self->nBytes);
+			i += copy_count;
+		}
+	}
+	return reinterpret_cast<PyObject*>(out);
 }
 
 static PyObject* glmArray_repeat(glmArray* self, PyObject* count) {
-	if (PyLong_Check(count)) {
-		const Py_ssize_t countAsSsizet = PyLong_AsSsize_t(count);
-		if (countAsSsizet == -1 && PyErr_Occurred()) return NULL;
-		PyGLM_ASSERT((countAsSsizet >= 0), "count must not be negative");
-		const glmArrayPin pin(self);
-		if (countAsSsizet != 0 &&
-			(self->nBytes > PY_SSIZE_T_MAX / countAsSsizet || self->itemCount > PY_SSIZE_T_MAX / countAsSsizet)) {
-			PyErr_SetString(PyExc_OverflowError, "Repeated array is too large.");
-			return NULL;
-		}
-		glmArray* out = (glmArray*)glmArrayType.tp_alloc(&glmArrayType, 0);
-		if (out == NULL) return NULL;
-
-		out->dtSize = self->dtSize;
-		out->format = self->format;
-		out->glmType = self->glmType;
-		out->itemCount = self->itemCount * countAsSsizet;
-		out->itemSize = self->itemSize;
-		out->nBytes = self->nBytes * countAsSsizet;
-		memcpy(out->shape, self->shape, sizeof(out->shape));
-		out->subtype = self->subtype;
-
-		out->data = PyMem_Malloc(out->nBytes);
-		if (out->data == NULL) {
-			Py_DECREF(out);
-			return PyErr_NoMemory();
-		}
-		if (countAsSsizet >= 1) {
-			const PyGLMObjectLock guard(self->values_owner());
-			memcpy(out->data, self->data, self->nBytes);
-		}
-		for (Py_ssize_t i = 1; i < countAsSsizet;) {
-			Py_ssize_t destOffset = i * self->nBytes;
-			Py_ssize_t copyCount = std::min(i, countAsSsizet - i);
-			size_t copySize = (size_t)copyCount * (size_t)self->nBytes;
-			memcpy(((char*)out->data) + destOffset, out->data, copySize);
-			i += copyCount;
-		}
-
-		return (PyObject*)out;
-	}
-	PyGLM_TYPEERROR_O("Invalid argument type for repeat(): Expected int, got ", count);
-	return NULL;
+	Py_ssize_t copies;
+	if (!glmArray_repeat_count(count, copies)) return NULL;
+	const PyGLMLock layout(self->lock);
+	const PyGLMObjectLock values(self->values_owner());
+	return glmArray_repeat_copy(self, copies);
 }
 
 static PyObject* glmArray_inplace_concat(glmArray* self, PyObject* obj) {
-	PyGLMOwnedRef replacement(glmArray_concat((PyObject*)self, obj));
-	if (Py_IS_NOTIMPLEMENTED(replacement.get())) return replacement.release();
-	if (glmArray_replace_storage(self, reinterpret_cast<glmArray*>(replacement.get())) < 0) return NULL;
-	return PyGLM_INCREF((PyObject*)self);
+	if (!PyObject_TypeCheck(obj, &glmArrayType)) {
+		PyGLM_TYPEERROR_2O("invalid argument type(s) for concat(): ", reinterpret_cast<PyObject*>(self), obj);
+		return NULL;
+	}
+	auto* other = reinterpret_cast<glmArray*>(obj);
+	PyGLMOwnedRef replacement;
+	{
+		const PyGLMLockPair layout(self->lock, other->lock);
+		const PyGLMObjectLockPair values(self->values_owner(), other->values_owner());
+		replacement.reset(glmArray_concat_copy(self, other));
+		if (!replacement) return NULL;
+		if (glmArray_replace_storage_locked(self, reinterpret_cast<glmArray*>(replacement.get()))) {
+			return PyGLM_INCREF(reinterpret_cast<PyObject*>(self));
+		}
+	}
+	PyErr_SetString(PyExc_BufferError, "Cannot replace array storage while it is exported.");
+	return NULL;
 }
 
 static PyObject* glmArray_inplace_repeat(glmArray* self, PyObject* count) {
-	PyGLMOwnedRef replacement(glmArray_repeat(self, count));
-	if (Py_IS_NOTIMPLEMENTED(replacement.get())) return replacement.release();
-	if (glmArray_replace_storage(self, reinterpret_cast<glmArray*>(replacement.get())) < 0) return NULL;
-	return PyGLM_INCREF((PyObject*)self);
+	Py_ssize_t copies;
+	if (!glmArray_repeat_count(count, copies)) return NULL;
+	PyGLMOwnedRef replacement;
+	{
+		const PyGLMLock layout(self->lock);
+		const PyGLMObjectLock values(self->values_owner());
+		replacement.reset(glmArray_repeat_copy(self, copies));
+		if (!replacement) return NULL;
+		if (glmArray_replace_storage_locked(self, reinterpret_cast<glmArray*>(replacement.get()))) {
+			return PyGLM_INCREF(reinterpret_cast<PyObject*>(self));
+		}
+	}
+	PyErr_SetString(PyExc_BufferError, "Cannot replace array storage while it is exported.");
+	return NULL;
 }
 
 static PyObject* 

@@ -6,6 +6,8 @@
 
 #include "../types/vec/all.h"
 
+#include "inplace.h"
+
 static void
 vec_dealloc(PyObject* self)
 {
@@ -1219,141 +1221,154 @@ vec_matmul(PyObject* obj1, PyObject* obj2)
 	return out;
 }
 
+template<int L, typename T, typename Object, typename Update>
+static bool PyGLM_try_update_vector(Object* self, PyObject* other, Update update) {
+	if (Py_TYPE(other) == PyGLM_VEC_TYPE<L, T>()) {
+		return PyGLM_update_native(self, reinterpret_cast<vec<L, T>*>(other), update);
+	}
+	if (Py_TYPE(other) == PyGLM_MVEC_TYPE<L, T>()) {
+		return PyGLM_update_native(self, reinterpret_cast<mvec<L, T>*>(other), update);
+	}
+	return PyGLM_update_scalar<T>(self, other, update);
+}
+
+template<int L, typename T, typename Object, typename Binary, typename Update>
+static PyObject* PyGLM_vector_inplace(Object* self, PyObject* other, Binary binary, Update update) {
+	auto* object = reinterpret_cast<PyObject*>(self);
+	if (PyGLM_Vec_CheckExact(L, T, object) && PyGLM_try_update_vector<L, T>(self, other, update)) {
+		return PyGLM_inplace_result(self);
+	}
+	return PyGLM_store_inplace_result<vec<L, T>>(self, PyGLMOwnedRef(binary(object, other)));
+}
+
+template<binaryfunc operation>
+static PyObject* PyGLM_inplace_vector_division(PyObject* left, PyObject* right) {
+	PyGLMOwnedRef result(operation(left, right));
+	return PyErr_Occurred() ? NULL : result.release();
+}
+
+template<int L>
+struct PyGLMInplaceBoolAdd {
+	template<typename Operand>
+	bool operator()(glm::vec<L, bool>& value, const Operand& operand) const {
+		value = value || glm::vec<L, bool>(operand);
+		return true;
+	}
+};
+
+template<int L>
+struct PyGLMInplaceBoolMultiply {
+	template<typename Operand>
+	bool operator()(glm::vec<L, bool>& value, const Operand& operand) const {
+		value = value && glm::vec<L, bool>(operand);
+		return true;
+	}
+};
+
+template<int L, typename T>
+struct PyGLMInplaceVectorRemainder {
+	template<typename Operand>
+	bool operator()(glm::vec<L, T>& value, const Operand& operand) const {
+		value = vec_mod_f(value, glm::vec<L, T>(operand));
+		return true;
+	}
+};
+
+struct PyGLMInplaceFloorDivide {
+	template<typename Value, typename Operand>
+	bool operator()(Value& value, const Operand& operand) const {
+		value = glm::floor(value / operand);
+		return true;
+	}
+};
+
+template<int L, typename T>
+struct PyGLMInplaceIntegerFloorDivide {
+	template<typename Operand>
+	bool operator()(glm::vec<L, T>& value, const Operand& operand) const {
+		value = ivec_floordivmod(value, glm::vec<L, T>(operand));
+		return true;
+	}
+};
+
+template<int L, typename T>
+struct PyGLMInplacePower {
+	template<typename Operand>
+	bool operator()(glm::vec<L, T>& value, const Operand& operand) const {
+		value = glm::pow(value, glm::vec<L, T>(operand));
+		return true;
+	}
+};
+
 // inplace
-// binaryfunc
 template<int L, typename T>
 static PyObject *
-vec_iadd(vec<L, T> *self, PyObject *obj)
+vec_iadd(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_add<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_add<L, T>,
+		PyGLMInplaceAdd{});
 }
 
 template<int L>
 static PyObject*
-bvec_iadd(vec<L, bool>* self, PyObject* obj)
+bvec_iadd(vec<L, bool>* self, PyObject* other)
 {
-	vec<L, bool>* temp = (vec<L, bool>*)bvec_add<L>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, bool>(self, other, bvec_add<L>, PyGLMInplaceBoolAdd<L>{});
 }
 
 template<int L, typename T>
 static PyObject *
-vec_isub(vec<L, T> *self, PyObject *obj)
+vec_isub(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_sub<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_sub<L, T>,
+		PyGLMInplaceSubtract{});
 }
 
 template<int L, typename T>
 static PyObject *
-vec_imul(vec<L, T> *self, PyObject *obj)
+vec_imul(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_mul<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_mul<L, T>,
+		PyGLMInplaceMultiply{});
 }
 
 template<int L>
 static PyObject*
-bvec_imul(vec<L, bool>* self, PyObject* obj)
+bvec_imul(vec<L, bool>* self, PyObject* other)
 {
-	vec<L, bool>* temp = (vec<L, bool>*)bvec_mul<L>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, bool>(self, other, bvec_mul<L>, PyGLMInplaceBoolMultiply<L>{});
 }
 
 template<int L, typename T>
 static PyObject *
-vec_idiv(vec<L, T> *self, PyObject *obj)
+vec_idiv(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_div<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<vec_div<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}));
 }
 
 template<int L, typename T>
 static PyObject *
-vec_imod(vec<L, T> *self, PyObject *obj)
+vec_imod(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_mod<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<vec_mod<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceVectorRemainder<L, T>{}));
 }
 
 template<int L, typename T>
 static PyObject *
-vec_ifloordiv(vec<L, T> *self, PyObject *obj)
+vec_ifloordiv(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_floordiv<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<vec_floordiv<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceFloorDivide{}));
 }
 
 template<int L, typename T>
 static PyObject *
-ivec_ifloordiv(vec<L, T> *self, PyObject *obj)
+ivec_ifloordiv(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)ivec_floordiv<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<ivec_floordiv<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceIntegerFloorDivide<L, T>{}));
 }
 
 template<int L, typename T>
@@ -1376,93 +1391,52 @@ vec_imatmul(vec<L, T>* self, PyObject* obj)
 
 template<int L, typename T>
 static PyObject*
-vec_ilshift(vec<L, T>* self, PyObject* obj)
+vec_ilshift(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_lshift<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_lshift<L, T>,
+		PyGLMInplaceLeftShift{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_irshift(vec<L, T>* self, PyObject* obj)
+vec_irshift(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_rshift<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_rshift<L, T>,
+		PyGLMInplaceRightShift{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_iand(vec<L, T>* self, PyObject* obj)
+vec_iand(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_and<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_and<L, T>,
+		PyGLMInplaceAnd{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_ixor(vec<L, T>* self, PyObject* obj)
+vec_ixor(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_xor<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_xor<L, T>,
+		PyGLMInplaceXor{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_ior(vec<L, T>* self, PyObject* obj)
+vec_ior(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_or<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_or<L, T>,
+		PyGLMInplaceOr{});
 }
 
 // ternaryfunc
 template<int L, typename T>
 static PyObject *
-vec_ipow(vec<L, T> *self, PyObject *obj1, PyObject *) // obj2 is unused. It points to an invalid address!
+vec_ipow(vec<L, T>* self, PyObject* other, PyObject*)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_pow<L, T>((PyObject*)self, obj1, Py_None);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other,
+		[](PyObject* left, PyObject* right) { return vec_pow<L, T>(left, right, Py_None); },
+		PyGLMInplacePower<L, T>{});
 }
 
 template<typename T>

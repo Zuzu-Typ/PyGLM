@@ -1571,127 +1571,93 @@ mat_matmul(PyObject* obj1, PyObject* obj2)
 	return out;
 }
 
+template<int Columns, int Rows, int C, int R, typename T, typename Update>
+static bool mat_try_update(mat<C, R, T>* self, PyObject* other, Update update) {
+	if (!PyGLM_Mat_CheckExact(C, R, T, reinterpret_cast<PyObject*>(self))) return false;
+	if (PyGLM_Mat_CheckExact(Columns, Rows, T, other)) {
+		return PyGLM_update_native(self, reinterpret_cast<mat<Columns, Rows, T>*>(other), update);
+	}
+	return PyGLM_update_scalar<T>(self, other, update);
+}
+
 // inplace
-// binaryfunc
 template<int C, int R, typename T>
-static PyObject *
-matsq_iadd(mat<C, R, T> *self, PyObject *obj)
+static PyObject*
+matsq_iadd(mat<C, R, T>* self, PyObject* other)
 {
-	mat<C, R, T> * temp = (mat<C, R, T>*)matsq_add<C, R, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	if (mat_try_update<C, R>(self, other, PyGLMInplaceAdd{})) return PyGLM_inplace_result(self);
+	return PyGLM_store_inplace_result<mat<C, R, T>>(self,
+		PyGLMOwnedRef(matsq_add<C, R, T>(reinterpret_cast<PyObject*>(self), other)));
 }
 
 template<int C, int R, typename T>
-static PyObject *
-mat_iadd(mat<C, R, T> *self, PyObject *obj)
+static PyObject*
+mat_iadd(mat<C, R, T>* self, PyObject* other)
 {
-	mat<C, R, T> * temp = (mat<C, R, T>*)mat_add<C, R, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	if (mat_try_update<C, R>(self, other, PyGLMInplaceAdd{})) return PyGLM_inplace_result(self);
+	return PyGLM_store_inplace_result<mat<C, R, T>>(self,
+		PyGLMOwnedRef(mat_add<C, R, T>(reinterpret_cast<PyObject*>(self), other)));
 }
 
 template<int C, int R, typename T>
-static PyObject *
-matsq_isub(mat<C, R, T> *self, PyObject *obj)
+static PyObject*
+matsq_isub(mat<C, R, T>* self, PyObject* other)
 {
-	mat<C, R, T> * temp = (mat<C, R, T>*)matsq_sub<C, R, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	if (mat_try_update<C, R>(self, other, PyGLMInplaceSubtract{})) return PyGLM_inplace_result(self);
+	return PyGLM_store_inplace_result<mat<C, R, T>>(self,
+		PyGLMOwnedRef(matsq_sub<C, R, T>(reinterpret_cast<PyObject*>(self), other)));
 }
 
 template<int C, int R, typename T>
-static PyObject *
-mat_isub(mat<C, R, T> *self, PyObject *obj)
+static PyObject*
+mat_isub(mat<C, R, T>* self, PyObject* other)
 {
-	mat<C, R, T> * temp = (mat<C, R, T>*)mat_sub<C, R, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	if (mat_try_update<C, R>(self, other, PyGLMInplaceSubtract{})) return PyGLM_inplace_result(self);
+	return PyGLM_store_inplace_result<mat<C, R, T>>(self,
+		PyGLMOwnedRef(mat_sub<C, R, T>(reinterpret_cast<PyObject*>(self), other)));
 }
 
 template<int C, int R, typename T>
-static PyObject *
-mat_imul(mat<C, R, T> *self, PyObject *obj)
+static PyObject*
+mat_imul(mat<C, R, T>* self, PyObject* other)
 {
-	mat<C, R, T> * temp = (mat<C, R, T>*)mat_mul<C, R, T>((PyObject*)self, obj);
+	if (mat_try_update<C, C>(self, other, PyGLMInplaceMultiply{})) return PyGLM_inplace_result(self);
+	PyGLMOwnedRef result(mat_mul<C, R, T>(reinterpret_cast<PyObject*>(self), other));
+	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
+	if (!PyGLM_Mat_Check(C, R, T, result.get())) Py_RETURN_NOTIMPLEMENTED;
+	return PyGLM_store_inplace_result<mat<C, R, T>>(self, std::move(result));
+}
 
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	if (!PyGLM_Mat_Check(C, R, T, temp)) {
-		Py_DECREF(temp);
-		Py_RETURN_NOTIMPLEMENTED;
+template<int C, int R, typename T>
+static PyObject*
+matsq_idiv(mat<C, R, T>* self, PyObject* other)
+{
+	if (mat_try_update<C, R>(self, other, PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}))) {
+		return PyGLM_inplace_result(self);
 	}
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	PyGLMOwnedRef result(matsq_div<C, R, T>(reinterpret_cast<PyObject*>(self), other));
+	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
+	if (!PyGLM_Mat_Check(C, R, T, result.get())) Py_RETURN_NOTIMPLEMENTED;
+	return PyGLM_store_inplace_result<mat<C, R, T>>(self, std::move(result));
 }
 
 template<int C, int R, typename T>
-static PyObject *
-matsq_idiv(mat<C, R, T> *self, PyObject *obj)
+static PyObject*
+mat_idiv(mat<C, R, T>* self, PyObject* other)
 {
-	mat<C, R, T> * temp = (mat<C, R, T>*)matsq_div<C, R, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	if (!PyGLM_Mat_Check(C, R, T, temp)) {
-		Py_DECREF(temp);
-		Py_RETURN_NOTIMPLEMENTED;
+	auto* object = reinterpret_cast<PyObject*>(self);
+	if (PyGLM_Mat_CheckExact(C, R, T, object) &&
+		PyGLM_update_scalar<T>(self, other, PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}))) {
+		return PyGLM_inplace_result(self);
 	}
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
-}
-
-template<int C, int R, typename T>
-static PyObject *
-mat_idiv(mat<C, R, T> *self, PyObject *obj)
-{
-	mat<C, R, T> * temp = (mat<C, R, T>*)mat_div<C, R, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_store_inplace_result<mat<C, R, T>>(self, PyGLMOwnedRef(mat_div<C, R, T>(object, other)));
 }
 
 template<int C, int R, typename T>
 static PyObject*
 mat_imatmul(mat<C, R, T>* self, PyObject* obj)
 {
+	if (mat_try_update<C, C>(self, obj, PyGLMInplaceMultiply{})) return PyGLM_inplace_result(self);
 	PyGLMOwnedRef result(mat_matmul((PyObject*)self, obj));
 	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
 	if (!PyObject_TypeCheck(result.get(), (PyGLM_MAT_TYPE<C, R, T>()))) Py_RETURN_NOTIMPLEMENTED;
@@ -2246,6 +2212,25 @@ static PyObject* mat4x4_mp_item(mat<4, 4, T> * self, PyObject* key) {
 	return NULL;
 }
 
+template<int C, int R, typename T>
+static int mat_assign_column_view(mat<C, R, T>* self, long index, mvec<R, T>* view) {
+	if (index < 0 || index >= C) {
+		PyErr_SetString(PyExc_IndexError, "index out of range");
+		return -1;
+	}
+	const PyGLMLock binding(view->lock);
+	if (view->master == NULL) {
+		PyErr_SetString(PyExc_ValueError, "Vector view is not initialized.");
+		return -1;
+	}
+	auto& column = self->super_type[index];
+	// For m[i] += value the view has already updated this exact column.
+	if (&column == view->super_type) return 0;
+	const PyGLMObjectLockPair values(reinterpret_cast<PyObject*>(self), view->master);
+	column = *view->super_type;
+	return 0;
+}
+
 template<typename T>
 static int mat2x2_mp_ass_item(mat<2, 2, T> * self, PyObject* key, PyObject * value) {
 	if (value == NULL) {
@@ -2253,6 +2238,9 @@ static int mat2x2_mp_ass_item(mat<2, 2, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<2, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<2, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<2, T>()));
 		if (!PyGLM_Vec_PTI_Check0(2, T, value)) {
@@ -2311,6 +2299,9 @@ static int mat2x3_mp_ass_item(mat<2, 3, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<3, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<3, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<3, T>()));
 		if (!PyGLM_Vec_PTI_Check0(3, T, value)) {
@@ -2369,6 +2360,9 @@ static int mat2x4_mp_ass_item(mat<2, 4, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<4, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<4, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<4, T>()));
 		if (!PyGLM_Vec_PTI_Check0(4, T, value)) {
@@ -2427,6 +2421,9 @@ static int mat3x2_mp_ass_item(mat<3, 2, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<2, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<2, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<2, T>()));
 		if (!PyGLM_Vec_PTI_Check0(2, T, value)) {
@@ -2485,6 +2482,9 @@ static int mat3x3_mp_ass_item(mat<3, 3, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<3, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<3, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<3, T>()));
 		if (!PyGLM_Vec_PTI_Check0(3, T, value)) {
@@ -2543,6 +2543,9 @@ static int mat3x4_mp_ass_item(mat<3, 4, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<4, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<4, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<4, T>()));
 		if (!PyGLM_Vec_PTI_Check0(4, T, value)) {
@@ -2601,6 +2604,9 @@ static int mat4x2_mp_ass_item(mat<4, 2, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<2, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<2, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<2, T>()));
 		if (!PyGLM_Vec_PTI_Check0(2, T, value)) {
@@ -2659,6 +2665,9 @@ static int mat4x3_mp_ass_item(mat<4, 3, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<3, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<3, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<3, T>()));
 		if (!PyGLM_Vec_PTI_Check0(3, T, value)) {
@@ -2717,6 +2726,9 @@ static int mat4x4_mp_ass_item(mat<4, 4, T> * self, PyObject* key, PyObject * val
 		return -1;
 	}
 	if (PyGLM_Number_Check(key)) {
+		if (Py_TYPE(value) == PyGLM_MVEC_TYPE<4, T>() && PyGLM_Number_CanConvertWithoutCallbacks<long>(key)) {
+			return mat_assign_column_view(self, PyGLM_Number_AsLong(key), reinterpret_cast<mvec<4, T>*>(value));
+		}
 		
 		PyGLM_PTI_Init0(value, (get_vec_PTI_info<4, T>()));
 		if (!PyGLM_Vec_PTI_Check0(4, T, value)) {

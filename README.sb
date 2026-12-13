@@ -42,9 +42,11 @@ except ImportError:
 \h4 \Free-threaded CPython\ h4\
 
 PyGLM can run with the GIL disabled on free-threaded CPython.
+In-place arithmetic on built-in vectors, matrix column views, matrices, and quaternions is atomic for compatible PyGLM values and Python \code \int\ code\, \code \float\ code\, or \code \bool\ code\ scalars when the operation requires no conversion or division warnings.
+Array methods \code \iconcat()\ code\ and \code \irepeat()\ code\ also update their destination atomically.
 Synchronize raw access through \code \memoryview\ code\, NumPy views, and ctypes pointers with concurrent PyGLM access to the same storage.
-When threads share a mutable object, use a shared lock around compound updates such as \code \+=\ code\.
-Use that lock when a sequence of operations needs a consistent set of values or when a view can be rebound during an operation.
+Use a shared lock for other operand types, arithmetic that can invoke Python callbacks, and sequences that need a consistent set of values.
+For example, updating an array element with \code \arr[i] += x\ code\ spans a separate read and assignment.
 
 \h3 \Using PyGLM\ h3\
 PyGLM's syntax is very similar to the original GLM's syntax.

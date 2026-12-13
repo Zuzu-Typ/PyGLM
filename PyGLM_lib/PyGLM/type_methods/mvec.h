@@ -32,16 +32,21 @@ mvec_new(PyTypeObject* type, PyObject*, PyObject*)
 }
 
 template<int L, typename T>
+static bool mvec_bind_locked(mvec<L, T>* self, PyGLMOwnedRef& master, glm::vec<L, T>* value,
+	PyGLMOwnedRef& previous) {
+	if (self->exports != 0) return false;
+	previous.reset(self->master);
+	self->master = master.release();
+	self->super_type = value;
+	return true;
+}
+
+template<int L, typename T>
 static int mvec_bind(mvec<L, T>* self, PyGLMOwnedRef master, glm::vec<L, T>* value) {
 	PyGLMOwnedRef previous;
 	{
 		const PyGLMLock guard(self->lock);
-		if (self->exports == 0) {
-			previous.reset(self->master);
-			self->master = master.release();
-			self->super_type = value;
-			return 0;
-		}
+		if (mvec_bind_locked(self, master, value, previous)) return 0;
 	}
 	PyErr_SetString(PyExc_BufferError, "Cannot rebind a vector view while its storage is exported.");
 	return -1;
@@ -678,113 +683,112 @@ mvec_matmul(PyObject* obj1, PyObject* obj2)
 // binaryfunc
 template<int L, typename T>
 static PyObject *
-mvec_iadd(mvec<L, T> *self, PyObject *obj)
+mvec_iadd(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)mvec_add<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_add<L, T>,
+		PyGLMInplaceAdd{});
 }
 
 template<int L, typename T>
 static PyObject *
-mvec_isub(mvec<L, T> *self, PyObject *obj)
+mvec_isub(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)mvec_sub<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_sub<L, T>,
+		PyGLMInplaceSubtract{});
 }
 
 template<int L, typename T>
 static PyObject *
-mvec_imul(mvec<L, T> *self, PyObject *obj)
+mvec_imul(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)mvec_mul<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_mul<L, T>,
+		PyGLMInplaceMultiply{});
 }
 
 template<int L, typename T>
 static PyObject *
-mvec_idiv(mvec<L, T> *self, PyObject *obj)
+mvec_idiv(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)mvec_div<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<mvec_div<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}));
 }
 
 template<int L, typename T>
 static PyObject *
-mvec_imod(mvec<L, T> *self, PyObject *obj)
+mvec_imod(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)mvec_mod<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<mvec_mod<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceVectorRemainder<L, T>{}));
 }
 
 template<int L, typename T>
 static PyObject *
-mvec_ifloordiv(mvec<L, T> *self, PyObject *obj)
+mvec_ifloordiv(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)mvec_floordiv<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<mvec_floordiv<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceFloorDivide{}));
 }
 
 template<int L, typename T>
 static PyObject *
-imvec_ifloordiv(mvec<L, T> *self, PyObject *obj)
+imvec_ifloordiv(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)imvec_floordiv<L, T>((PyObject*)self, obj);
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<imvec_floordiv<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceIntegerFloorDivide<L, T>{}));
+}
 
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
+template<int L, typename T>
+struct mvec_rebind_product {
+	mvec<L, T>* self;
+	PyGLMOwnedRef& previous;
 
-	PyGLM_store_value(self, temp->super_type);
+	bool bind(const glm::vec<L, T>& product) const {
+		PyGLMOwnedRef master(pack_vec(product));
+		if (!master) return true;
+		auto* value = &reinterpret_cast<vec<L, T>*>(master.get())->super_type;
+		if (!mvec_bind_locked(self, master, value, previous)) {
+			PyErr_SetString(PyExc_BufferError, "Cannot rebind a vector view while its storage is exported.");
+		}
+		return true;
+	}
 
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	template<typename Operand>
+	bool operator()(const glm::vec<L, T>& left, const Operand& right) const {
+		return bind(left * right);
+	}
+
+	bool operator()(const glm::vec<L, T>& left, const glm::mat<L, L, T>& right) const {
+		return bind(glm::custom::mat_mul(left, right));
+	}
+};
+
+template<int L, typename T>
+static bool mvec_try_rebind_quaternion(mvec<L, T>* self, PyObject* other, mvec_rebind_product<L, T> update,
+	std::true_type) {
+	return PyGLM_Qua_CheckExact(T, other) && PyGLM_update_native(self, reinterpret_cast<qua<T>*>(other), update);
+}
+
+template<int L, typename T>
+static bool mvec_try_rebind_quaternion(mvec<L, T>*, PyObject*, mvec_rebind_product<L, T>, std::false_type) {
+	return false;
 }
 
 template<int L, typename T>
 static PyObject*
 mvec_imatmul(mvec<L, T>* self, PyObject* obj)
 {
+	if (Py_TYPE(reinterpret_cast<PyObject*>(self)) == PyGLM_MVEC_TYPE<L, T>()) {
+		// Decref the original owner after unlocking both view bindings.
+		PyGLMOwnedRef previous;
+		const mvec_rebind_product<L, T> update{self, previous};
+		using CanRotate = std::integral_constant<bool, std::is_floating_point<T>::value && (L == 3 || L == 4)>;
+		if (PyGLM_try_update_vector<L, T>(self, obj, update) ||
+			(PyGLM_Mat_CheckExact(L, L, T, obj) &&
+				PyGLM_update_native(self, reinterpret_cast<mat<L, L, T>*>(obj), update)) ||
+			mvec_try_rebind_quaternion(self, obj, update, CanRotate{})) {
+			return PyGLM_inplace_result(self);
+		}
+	}
 	PyGLMOwnedRef result(mvec_matmul((PyObject*)self, obj));
 	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
 	if (!PyGLM_Vec_Check(L, T, result.get())) Py_RETURN_NOTIMPLEMENTED;
@@ -813,93 +817,52 @@ mvec_imatmul(mvec<L, T>* self, PyObject* obj)
 
 template<int L, typename T>
 static PyObject*
-mvec_ilshift(mvec<L, T>* self, PyObject* obj)
+mvec_ilshift(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)mvec_lshift<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_lshift<L, T>,
+		PyGLMInplaceLeftShift{});
 }
 
 template<int L, typename T>
 static PyObject*
-mvec_irshift(mvec<L, T>* self, PyObject* obj)
+mvec_irshift(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)mvec_rshift<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_rshift<L, T>,
+		PyGLMInplaceRightShift{});
 }
 
 template<int L, typename T>
 static PyObject*
-mvec_iand(mvec<L, T>* self, PyObject* obj)
+mvec_iand(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)mvec_and<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_and<L, T>,
+		PyGLMInplaceAnd{});
 }
 
 template<int L, typename T>
 static PyObject*
-mvec_ixor(mvec<L, T>* self, PyObject* obj)
+mvec_ixor(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)mvec_xor<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_xor<L, T>,
+		PyGLMInplaceXor{});
 }
 
 template<int L, typename T>
 static PyObject*
-mvec_ior(mvec<L, T>* self, PyObject* obj)
+mvec_ior(mvec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)mvec_or<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, mvec_or<L, T>,
+		PyGLMInplaceOr{});
 }
 
 // ternaryfunc
 template<int L, typename T>
 static PyObject *
-mvec_ipow(mvec<L, T> *self, PyObject *obj1, PyObject *) // obj2 is unused. It points to an invalid address!
+mvec_ipow(mvec<L, T>* self, PyObject* other, PyObject*)
 {
-	vec<L, T> * temp = (vec<L, T>*)mvec_pow<L, T>((PyObject*)self, obj1, Py_None);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	PyGLM_store_value(self, temp->super_type);
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other,
+		[](PyObject* left, PyObject* right) { return mvec_pow<L, T>(left, right, Py_None); },
+		PyGLMInplacePower<L, T>{});
 }
 
 template<typename T>

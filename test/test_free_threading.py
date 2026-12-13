@@ -597,8 +597,10 @@ def test_exports_pin_array_and_column_storage_across_threads():
             exported = pool.submit(export)
             ready.wait(timeout=5)
             try:
-                for replace in (lambda: array.irepeat(2), lambda: array.__init__(glm.int32, 0),
-                                lambda: column.__init__(glm.dvec2(0))):
+                for replace in (lambda: array.irepeat(2), lambda: array.iconcat(array),
+                                lambda: array.__init__(glm.int32, 0),
+                                lambda: column.__init__(glm.dvec2(0)),
+                                lambda: column.__imatmul__(glm.dmat2(1))):
                     try:
                         replace()
                     except BufferError:
@@ -1562,4 +1564,215 @@ def test_concurrent_warning_suppression_preserves_each_update():
         assert emitted() == [initial[3]]
         """,
         "-X", "gil=0",
+    )
+
+
+def run_concurrent_updates(source):
+    run_in_fresh_interpreter(
+        dedent("""
+            from concurrent.futures import ThreadPoolExecutor
+            import operator
+            import sys
+            from threading import Barrier
+
+            from pyglm import glm
+
+            assert not sys._is_gil_enabled()
+
+            def concurrent_updates(updates, iterations):
+                start = Barrier(len(updates))
+
+                def update(apply):
+                    start.wait(timeout=10)
+                    for _ in range(iterations):
+                        apply()
+
+                with ThreadPoolExecutor(max_workers=len(updates)) as pool:
+                    list(pool.map(update, updates))
+        """) + dedent(source),
+        "-X", "gil=0",
+    )
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_native_inplace_arithmetic_keeps_every_update():
+    run_concurrent_updates("""
+        iterations = 10_000
+        expected = 4 * iterations
+        matrix = glm.imat2x4(glm.ivec4(0), glm.ivec4(1))
+        cases = (
+            (glm.ivec4(0), glm.ivec4(1), operator.iadd, (expected,) * 4),
+            (glm.dvec2(0), 1.0, operator.isub, (-expected,) * 2),
+            (glm.imat2(0), glm.imat2(1), operator.iadd, ((expected, 0), (0, expected))),
+            (glm.dmat2x3(0), 1.0, operator.iadd, ((expected,) * 3,) * 2),
+            (glm.dquat(0, 0, 0, 0), glm.dquat(1, 2, 3, 4), operator.iadd,
+             (expected, 2 * expected, 3 * expected, 4 * expected)),
+        )
+        for value, operand, apply, output in cases:
+            concurrent_updates([lambda: apply(value, operand)] * 4, iterations)
+            assert value.to_tuple() == output, value
+
+        # Distinct objects can refer to the same column. The addend also
+        # belongs to the matrix, so both operands use the same value lock.
+        views = [matrix[0] for _ in range(4)]
+        column = matrix[1]
+
+        def add_to_view(view):
+            return lambda: operator.iadd(view, column)
+
+        concurrent_updates([add_to_view(view) for view in views], iterations)
+        assert matrix.to_tuple() == ((expected,) * 4, (1,) * 4)
+
+        parent = glm.imat2(0)
+
+        def add_to_column():
+            parent[0] += 1
+
+        concurrent_updates([lambda: operator.iadd(parent, 1), add_to_column, add_to_column], iterations)
+        assert parent.to_tuple() == ((3 * iterations,) * 2, (iterations,) * 2)
+
+        # Exercise plain vectors and views of the same backing value together.
+        vector = glm.uvec4(0)
+        view = glm.umvec4(vector)
+        one = glm.uvec4(1)
+        concurrent_updates([lambda: operator.iadd(vector, one),
+                            lambda: operator.iadd(view, one)] * 2, iterations)
+        assert vector.to_tuple() == (expected,) * 4
+    """)
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_native_inplace_operators_lock_aliased_and_reversed_operands():
+    run_concurrent_updates("""
+        matrix = glm.umat2(glm.uvec2(1, 3), glm.uvec2(0))
+        left, right = matrix[0], matrix[0]
+        concurrent_updates([lambda: operator.iadd(left, right),
+                            lambda: operator.iadd(right, left)] * 2, 5)
+        assert matrix.to_tuple() == ((2**20, 3 * 2**20), (0, 0))
+
+        # Operands with different owners also need a consistent lock order.
+        a = glm.imat2(0)[0]
+        b = glm.imat2(0)[0]
+        concurrent_updates([lambda: operator.iadd(a, b), lambda: operator.iadd(b, a)], 20_000)
+        assert a.to_tuple() == b.to_tuple() == (0, 0)
+
+        value = glm.uvec4(0)
+        mask = glm.uvec4(1, 2, 4, 8)
+        concurrent_updates([lambda: operator.ixor(value, mask)] * 3, 10_001)
+        assert value.to_tuple() == mask.to_tuple()
+    """)
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_inplace_matrix_products_keep_every_update():
+    run_concurrent_updates("""
+        iterations = 10_000
+        expected = 4 * iterations
+        shear = glm.imat2(1, 0, 1, 1)
+        matrix = glm.imat2(1)
+        concurrent_updates([lambda: operator.imul(matrix, shear),
+                            lambda: operator.imatmul(matrix, shear)] * 2, iterations)
+        assert matrix.to_tuple() == ((1, 0), (expected, 1))
+
+        original = glm.ivec2(1, 0)
+        view = glm.imvec2(original)
+        concurrent_updates([lambda: operator.imatmul(view, shear)] * 4, iterations)
+        assert view.to_tuple() == (1, expected)
+        assert original.to_tuple() == (1, 0)
+
+        # Small powers of two give an exact result for all interleavings.
+        quaternion = glm.dquat(1, 2, 3, 4)
+        concurrent_updates([lambda: operator.imul(quaternion, 2.0),
+                            lambda: operator.imatmul(quaternion, 0.5)] * 2, 10)
+        assert quaternion.to_tuple() == (1, 2, 3, 4)
+    """)
+
+
+@pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="requires free-threaded CPython")
+def test_inplace_array_resizes_keep_every_update():
+    run_concurrent_updates("""
+        prefix = 262_144
+        values = glm.array(glm.int32, 0).repeat(prefix)
+        increments = [glm.array(glm.int32, i) for i in range(1, 5)]
+
+        def append(increment):
+            return lambda: values.iconcat(increment)
+
+        concurrent_updates([append(increment) for increment in increments], 100)
+        assert len(values) == prefix + 400
+        assert values[0] == values[prefix - 1] == 0
+        appended = values[prefix:].to_tuple()
+        assert all(appended.count(i) == 100 for i in range(1, 5))
+
+        values = glm.array(glm.int32, 1, 2).repeat(1024)
+        concurrent_updates([lambda: values.irepeat(2), lambda: values.iconcat(values)] * 2, 2)
+        assert len(values) == 2048 * 2**8
+        assert values[-2] == 1
+        assert values[-1] == 2
+    """)
+
+
+def test_inplace_numeric_conversion_keeps_the_receiver_snapshot():
+    value = glm.dvec2(4, 8)
+
+    class Operand:
+        def __float__(self):
+            value.y = 100
+            return 2.0
+
+    assert value.__iadd__(Operand()) is value
+    assert value.to_tuple() == (6, 10)
+
+
+def test_native_inplace_arithmetic_matches_binary_arithmetic():
+    import operator
+
+    integers = "add sub mul truediv floordiv and or xor lshift rshift"
+    floats = "add sub mul truediv floordiv mod pow"
+    cases = (
+        (lambda: glm.ivec3(4, 7, 9), (2, glm.ivec3(1, 2, 3)), integers + " mod"),
+        (lambda: glm.imvec3(glm.ivec3(4, 7, 9)), (2, glm.ivec3(1, 2, 3)), integers),
+        (lambda: glm.dvec3(4, 7, 9), (2.0, glm.dvec3(1, 2, 3)), floats),
+        (lambda: glm.dmvec3(glm.dvec3(4, 7, 9)), (2.0, glm.dvec3(1, 2, 3)), floats),
+        (lambda: glm.bvec3(True, False, False), (True, glm.bvec3(False, True, False)), "add mul"),
+        (lambda: glm.dmat2(1, 2, 3, 7), (2.0, glm.dmat2(2, 1, 1, 4)), "add sub mul truediv matmul"),
+        (lambda: glm.dquat(1, 2, 3, 4), (glm.dquat(5, 6, 7, 8),), "add sub mul matmul"),
+        (lambda: glm.dquat(1, 2, 3, 4), (2.0,), "mul truediv matmul"),
+        (lambda: glm.dmvec3(glm.dvec3(4, 7, 9)), (glm.dmat3(2), glm.dquat(1, 0, 0, 0)), "matmul"),
+    )
+    for make_value, operands, operations in cases:
+        for name in operations.split():
+            binary = getattr(operator, f"__{name}__")
+            inplace = getattr(operator, f"__i{name}__")
+            for operand in operands:
+                value = make_value()
+                expected = binary(value, operand)
+                assert inplace(value, operand) is value
+                assert value.to_tuple() == expected.to_tuple(), (type(value), name, operand)
+
+
+@pytest.mark.skipif(sys.platform in ("emscripten", "wasi"), reason="requires subprocesses")
+@pytest.mark.parametrize("operation", ["__itruediv__", "__ifloordiv__", "__imod__"])
+def test_failed_inplace_division_leaves_the_value_intact(operation):
+    free_threaded = sysconfig.get_config_var("Py_GIL_DISABLED")
+    options = ("-X", f"gil={sys._xoptions.get('gil', '0')}") if free_threaded else ()
+    run_in_fresh_interpreter(
+        f"""
+        import warnings
+        from pyglm import glm
+
+        vector = glm.dvec2(4, 8)
+        divisor = glm.dvec2(2, 0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            for value in (vector, glm.dmvec2(vector)):
+                try:
+                    getattr(value, {operation!r})(divisor)
+                except UserWarning as error:
+                    assert "float division by zero" in str(error)
+                else:
+                    raise AssertionError("the promoted warning did not propagate")
+                assert vector.to_tuple() == value.to_tuple() == (4, 8)
+        """,
+        *options,
     )

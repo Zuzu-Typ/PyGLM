@@ -36,19 +36,21 @@ class PyGLMLockPair {
 	PyMutex* second;
 
 public:
-	PyGLMLockPair(PyGLMMutex& left, PyGLMMutex& right) : first(&left.mutex), second(&right.mutex) {
+	PyGLMLockPair(PyGLMMutex* left, PyGLMMutex* right)
+		: first(left != NULL ? &left->mutex : NULL), second(right != NULL ? &right->mutex : NULL) {
 		if (std::less<PyMutex*>()(second, first)) std::swap(first, second);
-		PyMutex_Lock(first);
-		if (second != first) PyMutex_Lock(second);
+		if (first != NULL) PyMutex_Lock(first);
+		if (second != NULL && second != first) PyMutex_Lock(second);
 	}
 	~PyGLMLockPair() {
-		if (second != first) PyMutex_Unlock(second);
-		PyMutex_Unlock(first);
+		if (second != NULL && second != first) PyMutex_Unlock(second);
+		if (first != NULL) PyMutex_Unlock(first);
 	}
 #else
 public:
-	PyGLMLockPair(PyGLMMutex&, PyGLMMutex&) {}
+	PyGLMLockPair(PyGLMMutex*, PyGLMMutex*) {}
 #endif
+	PyGLMLockPair(PyGLMMutex& left, PyGLMMutex& right) : PyGLMLockPair(&left, &right) {}
 	PyGLMLockPair(const PyGLMLockPair&) = delete;
 	PyGLMLockPair& operator=(const PyGLMLockPair&) = delete;
 };
@@ -73,8 +75,7 @@ public:
 	PyGLMObjectLock& operator=(const PyGLMObjectLock&) = delete;
 };
 
-// Buffer aliases can name the same owner. CPython's critical sections handle
-// both shared owners and reentry from component conversion callbacks.
+// CPython acquires distinct object locks together and handles shared owners.
 class PyGLMObjectLockPair {
 #ifdef Py_GIL_DISABLED
 	PyCriticalSection2 section;
