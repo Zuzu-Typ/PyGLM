@@ -24,3 +24,5 @@ arr = glm.array(glm.mat4(1), glm.mat4(2), glm.mat4(3))
 
 glBufferData(GL_UNIFORM_BUFFER, arr.nbytes, arr.ptr, GL_STATIC_DRAW)
  ```
+
+Pointers returned by `value_ptr()` or `array.ptr` keep their backing buffer alive. Keep the pointer or the backing object alive while external code uses its address. Synchronize concurrent writes through ctypes, NumPy, or writable memoryviews with other access to the same storage.

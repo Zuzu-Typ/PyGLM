@@ -4,13 +4,14 @@ on: [push, pull_request, workflow_dispatch]
 
 env:
   CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
-  CIBW_TEST_COMMAND: pytest "{project}/test" -v
+  CIBW_TEST_COMMAND: python "{project}/.github/scripts/run_wheel_tests.py" "{project}/test" -v
 
 jobs:
   test-build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: Windows AMD64 CPython 3.9
@@ -63,7 +64,7 @@ jobs:
             platform: windows
             archs: ARM64
           - name: macOS x86_64
-            os: macos-latest
+            os: macos-15-intel
             platform: macos
             archs: x86_64
           - name: macOS arm64
@@ -74,7 +75,7 @@ jobs:
             os: ubuntu-latest
             platform: linux
             archs: x86_64
-            build: cp315-manylinux*
+            build: "cp315-manylinux* cp31[45]t-manylinux*"
             manylinux-image: manylinux2014
           - name: manylinux_2_34 x86_64
             os: ubuntu-latest
@@ -82,36 +83,49 @@ jobs:
             archs: x86_64
             build: cp315-manylinux*
             manylinux-image: manylinux_2_34
+          - name: manylinux_2_34 x86_64 CPython 3.14t
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp314t-manylinux_x86_64
+            manylinux-image: manylinux_2_34
+          - name: manylinux_2_34 x86_64 CPython 3.15t
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+            build: cp315t-manylinux_x86_64
+            manylinux-image: manylinux_2_34
           - name: musllinux_1_2 x86_64
             os: ubuntu-latest
             platform: linux
             archs: x86_64
-            build: cp315-musllinux*
+            build: "cp315-musllinux* cp31[45]t-musllinux*"
           - name: manylinux2014 aarch64
             os: ubuntu-24.04-arm
             platform: linux
             archs: aarch64
-            build: cp315-manylinux*
+            build: "cp315-manylinux* cp31[45]t-manylinux*"
             manylinux-image: manylinux2014
           - name: manylinux_2_34 aarch64
             os: ubuntu-24.04-arm
             platform: linux
             archs: aarch64
-            build: cp315-manylinux*
+            build: "cp315-manylinux* cp31[45]t-manylinux*"
             manylinux-image: manylinux_2_34
           - name: musllinux_1_2 aarch64
             os: ubuntu-24.04-arm
             platform: linux
             archs: aarch64
-            build: cp315-musllinux*
+            build: "cp315-musllinux* cp31[45]t-musllinux*"
           - name: Pyodide wasm32
             os: ubuntu-latest
             platform: pyodide
             archs: wasm32
+            build: "*-pyodide_wasm32"
 
     env:
       CIBW_ARCHS: ${{ matrix.archs }}
-      CIBW_BUILD: ${{ matrix.build || 'cp315-*' }}
+      CIBW_BUILD: ${{ matrix.build || 'cp315-* cp31[45]t-*' }}
       CIBW_TEST_REQUIRES: ${{ matrix.manylinux-image == 'manylinux2014' && 'pytest mypy==1.17.1' || 'pytest mypy==1.17.1 numpy' }}
 
     steps:
@@ -142,8 +156,13 @@ jobs:
           CIBW_TEST_COMMAND: python -m pytest test -v
           CIBW_TEST_SOURCES: test
 
-      - name: Build source distribution
+      - name: Build and test source distribution
         if: matrix.name == 'manylinux_2_34 x86_64'
         run: |
           python -m pip install build
-          python -m build --sdist
+          python -m build --sdist --outdir "$RUNNER_TEMP/sdist"
+          python -m venv "$RUNNER_TEMP/sdist-venv"
+          test_python="$RUNNER_TEMP/sdist-venv/bin/python"
+          "$test_python" -m pip install "$RUNNER_TEMP"/sdist/pyglm-*.tar.gz pytest mypy==1.17.1 numpy
+          cd "$RUNNER_TEMP"
+          "$test_python" "$GITHUB_WORKSPACE/.github/scripts/run_wheel_tests.py" "$GITHUB_WORKSPACE/test" -v

@@ -1876,7 +1876,7 @@ notEqual(PyObject*, PyObject* args) {
 		PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for notEqual()");
 		return NULL;
 	}
-	PyGLM_PTI_Init2(arg3, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_INT | PyGLM_DT_FD)
+	PyGLM_PTI_Init2(arg3, PyGLM_T_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_DT_INT | PyGLM_DT_FD);
 		if (PyGLM_Vec_PTI_Check2(2, int, arg3)) {
 			glm::vec<2, int> o3 = PyGLM_Vec_PTI_Get2(2, int, arg3);
 			PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_T_MAT | PyGLM_SHAPE_2 | PyGLM_SHAPE_2xM | PyGLM_DT_FD);

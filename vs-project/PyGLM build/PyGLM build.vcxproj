@@ -203,12 +203,15 @@
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\functions\unstable_extensions\polar_coordinates.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\functions\unstable_extensions\rotate_vector.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\imports.h" />
+    <ClInclude Include="..\..\PyGLM_lib\PyGLM\locking.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\all.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\ctypes_pointers.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\error_functions.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\glm_customizations.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\helper_macros.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\number_functions.h" />
+    <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\numeric_format.h" />
+    <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\owned_ref.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\packers.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\type_checkers.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\type_getters\all.h" />
@@ -222,7 +225,6 @@
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\type_getters\vec.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\type_getters\vec_iter.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\unpackers.h" />
-    <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\version_info.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\internal_functions\warnings.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\types\all.h" />
     <ClInclude Include="..\..\PyGLM_lib\PyGLM\types\forward_declarations.h" />

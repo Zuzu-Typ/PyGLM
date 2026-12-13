@@ -8,3 +8,5 @@ include glm/py.typed
 include glm/__init__.pyi
 recursive-include pyglm-stubs *
 recursive-include PyGLM_lib *
+exclude PyGLM_lib/glm/.git
+prune PyGLM_lib/glm/.git

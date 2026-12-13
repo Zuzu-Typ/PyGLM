@@ -5,7 +5,7 @@ on: workflow_dispatch
 env:
   CIBW_BUILD: cp3*
   CIBW_TEST_REQUIRES: pytest mypy==1.17.1 numpy
-  CIBW_TEST_COMMAND: pytest "{project}/test" -v
+  CIBW_TEST_COMMAND: python "{project}/.github/scripts/run_wheel_tests.py" "{project}/test" -v
 
 jobs:
   build_wheels_windows:

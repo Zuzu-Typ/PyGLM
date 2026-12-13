@@ -1,10 +1,14 @@
 """Python construction, mutation, and serialization of PyGLM values."""
 
 from array import array
+from base64 import b64decode
+import ctypes
 import math
+import operator
 import pickle
 from io import BytesIO
 from itertools import product
+from types import GetSetDescriptorType
 
 import pytest
 
@@ -57,6 +61,40 @@ def test_matrix_column_view_shares_storage_and_keeps_matrix_alive(matrix, vector
     assert tuple(column) == (7, 8, 10)
 
 
+@pytest.mark.parametrize(
+    "value, scalar_type",
+    [
+        (glm.vec3(1), ctypes.c_float),
+        (glm.i16vec2(1), ctypes.c_int16),
+        (glm.bvec2(True), ctypes.c_bool),
+        (glm.dmat2(1), ctypes.c_double),
+        (glm.mat2(1)[0], ctypes.c_float),
+        (glm.dquat(1, 1, 1, 1), ctypes.c_double),
+    ],
+    ids=["float-vector", "int-vector", "bool-vector", "matrix", "column", "quaternion"],
+)
+def test_value_ptr_returns_a_pointer_to_the_underlying_scalar_type(value, scalar_type):
+    pointer = glm.value_ptr(value)
+    assert type(pointer) is ctypes.POINTER(scalar_type)
+    assert pointer[0] == 1
+
+
+@pytest.mark.parametrize("quaternion", [glm.quat, glm.dquat])
+def test_quaternion_component_descriptors_preserve_numeric_conversion(quaternion):
+    value = quaternion(1, 2, 3, 4)
+
+    class ReentrantNumber:
+        def __float__(self):
+            return value.w + 6
+
+    assert type(quaternion.x) is GetSetDescriptorType
+    quaternion.x.__set__(value, ReentrantNumber())
+    assert quaternion.x.__get__(value) == value.x == 7
+    assert value.to_tuple() == (1, 7, 3, 4)
+    with pytest.raises(TypeError):
+        del value.x
+
+
 @pytest.mark.parametrize("matrix, vector", [(glm.mat2x3, glm.vec2), (glm.dmat2x3, glm.dvec2)])
 def test_matrix_row_accessor_returns_values_and_replaces_only_the_requested_row(matrix, vector):
     m = matrix(1, 2, 3, 4, 5, 6)
@@ -95,6 +133,21 @@ def test_array_copy_and_reference_from_python_buffer(typecode, element_type):
     assert source.tolist() == [5, 7, 9]
     assert shared.to_tuple() == (5, 7, 9)
     assert copied.to_tuple() == (1, 2, 3)
+
+
+def test_array_assignment_reads_the_stored_value_of_ctypes_scalar_subclasses():
+    class Integer(ctypes.c_int32):
+        pass
+
+    class OverriddenValue(Integer):
+        @property
+        def value(self):
+            raise AssertionError("array assignment should read the stored integer")
+
+    values = glm.array(glm.int32, 1, 2)
+    values[0] = Integer(7)
+    values[1] = OverriddenValue(8)
+    assert values.to_tuple() == (7, 8)
 
 
 @pytest.mark.parametrize("matrix, dtype", [(glm.mat2x3, "float32"), (glm.dmat2x3, "float64")])
@@ -176,6 +229,78 @@ def test_array_slicing_agrees_with_python_sequence(selection):
     assert a[-1] == values[-1]
 
 
+@pytest.mark.parametrize("operation", [operator.add, operator.sub, operator.mul, operator.truediv,
+                                       operator.mod, operator.pow], ids=lambda op: op.__name__)
+def test_array_elementwise_arithmetic_preserves_layout_and_operand_order(operation):
+    a = (2.0, 4.0, 8.0)
+    b = (4.0, 2.0, 8.0)
+    source = glm.array(glm.float64, *a)
+    other = glm.array(glm.float64, *b)
+    scalar = 2.0
+    for result, expected in (
+        (operation(source, other), tuple(operation(x, y) for x, y in zip(a, b))),
+        (operation(source, scalar), tuple(operation(x, scalar) for x in a)),
+        (operation(scalar, source), tuple(operation(scalar, x) for x in a)),
+    ):
+        assert result.element_type is glm.float64
+        assert result.to_tuple() == expected
+
+    vector = glm.dvec3(*b)
+    vectors = glm.array(glm.dvec3(*a)).repeat(len(a))
+    for result, expected in (
+        (operation(vectors, vector), (tuple(operation(x, y) for x, y in zip(a, b)),) * len(a)),
+        (operation(source, vector), tuple(tuple(operation(x, y) for y in b) for x in a)),
+        (operation(source, vectors), tuple(tuple(operation(x, y) for y in a) for x in a)),
+    ):
+        assert result.element_type is glm.dvec3
+        assert tuple(value.to_tuple() for value in result) == expected
+
+
+@pytest.mark.parametrize("operation", [operator.lshift, operator.rshift, operator.and_,
+                                       operator.xor, operator.or_], ids=lambda op: op.__name__)
+def test_array_elementwise_integer_operations(operation):
+    a = (1, 2, 4, 8, 2)
+    b = (3, 2, 1, 2, 4)
+    source = glm.array(glm.uint32, *a)
+    other = glm.array(glm.uint32, *b)
+    for result, expected in (
+        (operation(source, other), tuple(operation(x, y) for x, y in zip(a, b))),
+        (operation(source, 2), tuple(operation(x, 2) for x in a)),
+        (operation(2, source), tuple(operation(2, x) for x in a)),
+    ):
+        assert result.element_type is glm.uint32
+        assert result.to_tuple() == expected
+
+
+@pytest.mark.parametrize(
+    "element_type, values",
+    [
+        (glm.float32, (0.25, -15.0)),
+        (glm.float64, (0.25, -15.0)),
+        (glm.int8, (-128, 127)),
+        (glm.uint8, (0, 255)),
+        (glm.int16, (-(2**15), 2**15 - 1)),
+        (glm.uint16, (0, 2**16 - 1)),
+        (glm.int32, (-(2**31), 2**31 - 1)),
+        (glm.uint32, (0, 2**32 - 1)),
+        (glm.int64, (-(2**63), 2**63 - 1)),
+        (glm.uint64, (0, 2**64 - 1)),
+        (ctypes.c_bool, (False, True)),
+    ],
+    ids=lambda value: value.__name__ if isinstance(value, type) else None,
+)
+def test_array_scalar_boxing_matches_iteration_and_indexing(element_type, values):
+    source = glm.array(element_type, *values).repeat(513)
+    expected = values * 513
+    assert tuple(source) == source.to_tuple() == expected
+    assert source.to_list() == list(expected)
+    assert source[-1] == expected[-1]
+    assert type(source[-1]) is type(expected[-1])
+    assert type(source.to_list()[-1]) is type(expected[-1])
+    assert source[:0].to_list() == []
+    assert source[:0].to_tuple() == ()
+
+
 def test_array_slice_assignment_and_deletion():
     a = glm.array(glm.int32, 2, 4, 6, 8, 10, 12)
     a[1:5:2] = glm.array(glm.int32, -4, -8)
@@ -217,6 +342,34 @@ def test_pickle_round_trip_preserves_type_values_and_independent_storage(protoco
     restored[0] = change_item
     assert restored.to_tuple() != expected
     assert original.to_tuple() == expected
+
+
+@pytest.mark.filterwarnings("ignore:Importing PyGLM via.*:PendingDeprecationWarning")
+def test_unpickles_values_from_pyglm_2_8_5():
+    # Generated with protocol 4 at c82cca9, before the free-threading changes.
+    payload = b64decode(
+        "gASVVgEAAAAAAAAojANnbG2UjAVkdmVjM5STlCmBlEc/8AAAAAbfOEfAAAAAAAAAAEdACAAAAA"
+        "AAAIeUYmgAjAZtYXQyeDOUk5QpgZRHP/AAAAAAAABHQAAAAAAAAABHQAgAAAAAAACHlEdAEAAA"
+        "AAAAAEdAFAAAAAAAAEdAGAAAAAAAAIeUhpRiaACMBWRxdWF0lJOUKYGUKEc/4AAAAAAAAEe/0A"
+        "AAAAAAAEc/wAAAAAAAAEc/8AAAAAAAAHSUYmgAjAVhcnJheZSTlCmBlChLAUr+////SwOHlEsC"
+        "S2hLCEsDSwJLBksASwCMBmN0eXBlc5SMB2Nfc2hvcnSUk5R0lGJoECmBlChoAIwEdmVjMpSTlC"
+        "mBlEc/8AAAAAAAAEdAAAAAAAAAAIaUYmgZKYGUR8AIAAAAAAAAR0AQAAAAAAAAhpRihpRLBEtm"
+        "SwFLAksISxBLAksAaBl0lGJ0lC4="
+    )
+    expected = (
+        glm.dvec3(1.0000000001, -2, 3),
+        glm.mat2x3(1, 2, 3, 4, 5, 6),
+        glm.dquat(0.5, -0.25, 0.125, 1),
+        glm.array(glm.int16, 1, -2, 3),
+        glm.array(glm.vec2(1, 2), glm.vec2(-3, 4)),
+    )
+    restored = pickle.loads(payload)
+    assert len(restored) == len(expected)
+    for value, reference in zip(restored, expected):
+        assert type(value) is type(reference)
+        assert value.to_tuple() == reference.to_tuple()
+        if isinstance(reference, glm.array):
+            assert value.element_type is reference.element_type
 
 
 @pytest.mark.parametrize("sequence", [list, tuple])

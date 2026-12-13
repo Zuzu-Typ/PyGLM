@@ -40,6 +40,16 @@ except ImportError:
  ```  
   
 **Attention: Using ``` import glm ``` will be deprecated in PyGLM 3\.0\.**  
+
+#### Free\-threaded CPython
+
+PyGLM can run with the GIL disabled on free\-threaded CPython\.
+In\-place arithmetic on built\-in vectors, matrix column views, matrices, and quaternions is atomic for compatible PyGLM values and Python `int`, `float`, or `bool` scalars when the operation requires no conversion or division warnings\.
+Array methods `iconcat()` and `irepeat()` also update their destination atomically\.
+Synchronize raw access through `memoryview`, NumPy views, and ctypes pointers with concurrent PyGLM access to the same storage\.
+Use a shared lock for other operand types, arithmetic that can invoke Python callbacks, and sequences that need a consistent set of values\.
+For example, updating an array element with `arr[i] += x` spans a separate read and assignment\.
+
 ### Using PyGLM  
 PyGLM's syntax is very similar to the original GLM's syntax\.  
 The module ``` glm ``` contains all of PyGLM's types and functions\.  

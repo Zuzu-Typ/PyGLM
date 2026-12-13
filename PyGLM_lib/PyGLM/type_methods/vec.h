@@ -6,6 +6,8 @@
 
 #include "../types/vec/all.h"
 
+#include "inplace.h"
+
 static void
 vec_dealloc(PyObject* self)
 {
@@ -42,70 +44,70 @@ vec1_init(vec<1, T> *self, PyObject *args, PyObject *kwds)
 			return 0;
 		}
 		if (PyGLM_Number_Check(arg)) {
-			self->super_type = glm::vec<1, T>(PyGLM_Number_FromPyObject<T>(arg));
+			PyGLM_store_value(self, glm::vec<1, T>(PyGLM_Number_FromPyObject<T>(arg)));
 			return 0;
 		}
 		PyGLM_PTI_Init0(arg, PyGLM_T_ANY_VEC | PyGLM_SHAPE_ALL | PyGLM_PTI_GetDT(T));
 		if (PyGLM_Vec_PTI_Check0(1, T, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, T, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, T, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(2, T, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(2, T, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, T, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(3, T, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(3, T, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, T, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(4, T, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(4, T, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, T, arg));
 			return 0;
 		}
 
-		PyGLM_PTI_Init0(arg, PyGLM_T_ANY_VEC | PyGLM_SHAPE_1 | PyGLM_DT_ALL);
+		pti0.init(arg, PyGLM_T_ANY_VEC | PyGLM_SHAPE_1 | PyGLM_DT_ALL);
 		if (PyGLM_Vec_PTI_Check0(1, float, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, float, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, float, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, double, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, double, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, double, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, int32, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, int32, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, int32, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, uint32, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, uint32, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, uint32, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, int64, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, int64, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, int64, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, uint64, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, uint64, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, uint64, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, int16, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, int16, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, int16, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, uint16, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, uint16, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, uint16, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, int8, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, int8, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, int8, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, uint8, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, uint8, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, uint8, arg));
 			return 0;
 		}
 		if (PyGLM_Vec_PTI_Check0(1, bool, arg)) {
-			self->super_type = PyGLM_Vec_PTI_Get0(1, bool, arg);
+			PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(1, bool, arg));
 			return 0;
 		}
 		PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for vec()");
@@ -131,74 +133,74 @@ vec2_init(vec<2, T> *self, PyObject *args, PyObject *kwds)
 		}
 		if (arg2 == NULL) {
 			if (PyGLM_Number_Check(arg1)) {
-				self->super_type = glm::vec<2, T>(PyGLM_Number_FromPyObject<T>(arg1));
+				PyGLM_store_value(self, glm::vec<2, T>(PyGLM_Number_FromPyObject<T>(arg1)));
 				return 0;
 			}
 
 			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_2 | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_PTI_GetDT(T));
 			if (PyGLM_Vec_PTI_Check0(2, T, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, T, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, T, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, T, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, T, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, T, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, T, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, T, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, T, arg1));
 				return 0;
 			}
 
-			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_2 | PyGLM_DT_ALL);
+			pti0.init(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_2 | PyGLM_DT_ALL);
 			if (PyGLM_Vec_PTI_Check0(2, float, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, float, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, float, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, double, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, double, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, double, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, int32, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, int32, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, int32, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, uint32, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, uint32, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, uint32, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, int64, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, int64, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, int64, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, uint64, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, uint64, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, uint64, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, int16, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, int16, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, int16, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, uint16, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, uint16, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, uint16, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, int8, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, int8, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, int8, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, uint8, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, uint8, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, uint8, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(2, bool, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(2, bool, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(2, bool, arg1));
 				return 0;
 			}
 			PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for vec()");
 			return -1;
 		}
 		if (PyGLM_Number_Check(arg1) && PyGLM_Number_Check(arg2)) {
-			self->super_type = glm::vec<2, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2));
+			PyGLM_store_value(self, glm::vec<2, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2)));
 			return 0;
 		}
 	}
@@ -223,63 +225,63 @@ vec3_init(vec<3, T> *self, PyObject *args, PyObject *kwds)
 		}
 		if (arg2 == NULL) {
 			if (PyGLM_Number_Check(arg1)) {
-				self->super_type = glm::vec<3, T>(PyGLM_Number_FromPyObject<T>(arg1));
+				PyGLM_store_value(self, glm::vec<3, T>(PyGLM_Number_FromPyObject<T>(arg1)));
 				return 0;
 			}
 
 			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_3 | PyGLM_SHAPE_4 | PyGLM_PTI_GetDT(T));
 			if (PyGLM_Vec_PTI_Check0(3, T, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, T, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, T, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, T, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, T, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, T, arg1));
 				return 0;
 			}
 
-			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_3 | PyGLM_DT_ALL);
+			pti0.init(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_3 | PyGLM_DT_ALL);
 			if (PyGLM_Vec_PTI_Check0(3, float, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, float, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, float, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, double, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, double, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, double, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, int32, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, int32, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, int32, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, uint32, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, uint32, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, uint32, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, int64, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, int64, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, int64, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, uint64, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, uint64, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, uint64, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, int16, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, int16, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, int16, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, uint16, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, uint16, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, uint16, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, int8, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, int8, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, int8, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, uint8, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, uint8, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, uint8, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(3, bool, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(3, bool, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(3, bool, arg1));
 				return 0;
 			}
 			PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for vec3()");
@@ -293,7 +295,7 @@ vec3_init(vec<3, T> *self, PyObject *args, PyObject *kwds)
 					return -1;
 				}
 				glm::vec<2, T> o = PyGLM_Vec_PTI_Get1(2, T, arg2);
-				self->super_type = glm::vec<3, T>(PyGLM_Number_FromPyObject<T>(arg1), o);
+				PyGLM_store_value(self, glm::vec<3, T>(PyGLM_Number_FromPyObject<T>(arg1), o));
 				return 0;
 			}
 			if (PyGLM_Number_Check(arg2)) {
@@ -303,14 +305,14 @@ vec3_init(vec<3, T> *self, PyObject *args, PyObject *kwds)
 					return -1;
 				}
 				glm::vec<2, T> o = PyGLM_Vec_PTI_Get0(2, T, arg1);
-				self->super_type = glm::vec<3, T>(o, PyGLM_Number_FromPyObject<T>(arg2));
+				PyGLM_store_value(self, glm::vec<3, T>(o, PyGLM_Number_FromPyObject<T>(arg2)));
 				return 0;
 			}
 			PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for vec3()");
 			return -1;
 		}
 		if (PyGLM_Number_Check(arg1) && PyGLM_Number_Check(arg2) && PyGLM_Number_Check(arg3)) {
-			self->super_type = glm::vec<3, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2), PyGLM_Number_FromPyObject<T>(arg3));
+			PyGLM_store_value(self, glm::vec<3, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2), PyGLM_Number_FromPyObject<T>(arg3)));
 			return 0;
 		}
 	}
@@ -336,59 +338,59 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 		}
 		if (arg2 == NULL) {
 			if (PyGLM_Number_Check(arg1)) {
-				self->super_type = glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1));
+				PyGLM_store_value(self, glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1)));
 				return 0;
 			}
 
 			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_4 | PyGLM_PTI_GetDT(T));
 			if (PyGLM_Vec_PTI_Check0(4, T, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, T, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, T, arg1));
 				return 0;
 			}
 
-			PyGLM_PTI_Init0(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_4 | PyGLM_DT_ALL);
+			pti0.init(arg1, PyGLM_T_ANY_VEC | PyGLM_SHAPE_4 | PyGLM_DT_ALL);
 			if (PyGLM_Vec_PTI_Check0(4, float, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, float, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, float, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, double, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, double, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, double, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, int32, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, int32, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, int32, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, uint32, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, uint32, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, uint32, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, int64, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, int64, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, int64, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, uint64, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, uint64, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, uint64, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, int16, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, int16, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, int16, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, uint16, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, uint16, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, uint16, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, int8, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, int8, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, int8, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, uint8, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, uint8, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, uint8, arg1));
 				return 0;
 			}
 			if (PyGLM_Vec_PTI_Check0(4, bool, arg1)) {
-				self->super_type = PyGLM_Vec_PTI_Get0(4, bool, arg1);
+				PyGLM_store_value(self, PyGLM_Vec_PTI_Get0(4, bool, arg1));
 				return 0;
 			}
 			PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for vec4()");
@@ -402,7 +404,7 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 					return -1;
 				}
 				glm::vec<3, T> o = PyGLM_Vec_PTI_Get1(3, T, arg2);
-				self->super_type = glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), o);
+				PyGLM_store_value(self, glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), o));
 				return 0;
 			}
 			if (PyGLM_Number_Check(arg2)) {
@@ -412,7 +414,7 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 					return -1;
 				}
 				glm::vec<3, T> o = PyGLM_Vec_PTI_Get0(3, T, arg1);
-				self->super_type = glm::vec<4, T>(o, PyGLM_Number_FromPyObject<T>(arg2));
+				PyGLM_store_value(self, glm::vec<4, T>(o, PyGLM_Number_FromPyObject<T>(arg2)));
 				return 0;
 			}
 			PyGLM_PTI_Init0(arg1, (get_vec_PTI_info<2, T>()));
@@ -423,7 +425,7 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 			}
 			PyGLM_Vec_PTI_Assign0(2, T);
 			PyGLM_Vec_PTI_Assign1(2, T);
-			self->super_type = glm::vec<4, T>(o, o2);
+			PyGLM_store_value(self, glm::vec<4, T>(o, o2));
 			return 0;
 		}
 		if (arg4 == NULL) {
@@ -435,7 +437,7 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 						return -1;
 					}
 					glm::vec<2, T> o = PyGLM_Vec_PTI_Get2(2, T, arg3);
-					self->super_type = glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2), o);
+					PyGLM_store_value(self, glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2), o));
 					return 0;
 				}
 				if (PyGLM_Number_Check(arg3)) {
@@ -445,7 +447,7 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 						return -1;
 					}
 					glm::vec<2, T> o = PyGLM_Vec_PTI_Get1(2, T, arg2);
-					self->super_type = glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), o, PyGLM_Number_FromPyObject<T>(arg3));
+					PyGLM_store_value(self, glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), o, PyGLM_Number_FromPyObject<T>(arg3)));
 					return 0;
 				}
 				PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for vec4()");
@@ -458,14 +460,14 @@ vec4_init(vec<4, T> *self, PyObject *args, PyObject *kwds)
 					return -1;
 				}
 				glm::vec<2, T> o = PyGLM_Vec_PTI_Get0(2, T, arg1);
-				self->super_type = glm::vec<4, T>(o, PyGLM_Number_FromPyObject<T>(arg2), PyGLM_Number_FromPyObject<T>(arg3));
+				PyGLM_store_value(self, glm::vec<4, T>(o, PyGLM_Number_FromPyObject<T>(arg2), PyGLM_Number_FromPyObject<T>(arg3)));
 				return 0;
 			}
 			PyErr_SetString(PyExc_TypeError, "invalid argument type(s) for vec4()");
 			return -1;
 		}
 		if (PyGLM_Number_Check(arg1) && PyGLM_Number_Check(arg2) && PyGLM_Number_Check(arg3) && PyGLM_Number_Check(arg4)) {
-			self->super_type = glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2), PyGLM_Number_FromPyObject<T>(arg3), PyGLM_Number_FromPyObject<T>(arg4));
+			PyGLM_store_value(self, glm::vec<4, T>(PyGLM_Number_FromPyObject<T>(arg1), PyGLM_Number_FromPyObject<T>(arg2), PyGLM_Number_FromPyObject<T>(arg3), PyGLM_Number_FromPyObject<T>(arg4)));
 			return 0;
 		}
 	}
@@ -478,35 +480,35 @@ template<int L, typename T>
 static PyObject *
 vec_neg(vec<L, T> *obj)
 {
-	return pack_vec<L, T>(-obj->super_type);
+	return pack_vec<L, T>(-PyGLM_snapshot(obj));
 }
 
 template<int L>
 static PyObject* 
 bvec_neg(vec<L, bool>* obj)
 {
-	return pack_vec<L, bool>(glm::not_(obj->super_type));
+	return pack_vec<L, bool>(glm::not_(PyGLM_snapshot(obj)));
 }
 
 template<int L, typename T>
 static PyObject *
 vec_pos(vec<L, T> *obj)
 {
-	return pack_vec<L, T>(obj->super_type);
+	return pack_vec<L, T>(PyGLM_snapshot(obj));
 }
 
 template<int L, typename T>
 static PyObject *
 vec_abs(vec<L, T> *obj)
 {
-	return pack_vec<L, T>(glm::abs(obj->super_type));
+	return pack_vec<L, T>(glm::abs(PyGLM_snapshot(obj)));
 }
 
 template<int L, typename T>
 static PyObject*
 vec_invert(vec<L, T>* obj)
 {
-	return pack_vec<L, T>(~obj->super_type);
+	return pack_vec<L, T>(~PyGLM_snapshot(obj));
 }
 
 // binaryfunc
@@ -515,7 +517,8 @@ static PyObject *
 vec_add(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) + (((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar + (PyGLM_snapshot((vec<L, T>*)obj2)));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -548,7 +551,8 @@ static PyObject*
 bvec_add(PyObject* obj1, PyObject* obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, bool>(glm::vec<L, bool>(PyGLM_Number_FromPyObject<bool>(obj1)) || (((vec<L, bool>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<bool>(obj1);
+		return pack_vec<L, bool>(glm::vec<L, bool>(scalar) || (PyGLM_snapshot((vec<L, bool>*)obj2)));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, bool>()));
@@ -581,7 +585,8 @@ static PyObject *
 vec_sub(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) - ((vec<L, T>*)obj2)->super_type);
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar - PyGLM_snapshot((vec<L, T>*)obj2));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -614,7 +619,8 @@ static PyObject *
 vec_mul(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) * ((vec<L, T>*)obj2)->super_type);
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar * PyGLM_snapshot((vec<L, T>*)obj2));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -647,7 +653,8 @@ static PyObject*
 bvec_mul(PyObject* obj1, PyObject* obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, bool>(glm::vec<L, bool>(PyGLM_Number_FromPyObject<bool>(obj1)) && ((vec<L, bool>*)obj2)->super_type);
+		const auto scalar = PyGLM_Number_FromPyObject<bool>(obj1);
+		return pack_vec<L, bool>(glm::vec<L, bool>(scalar) && PyGLM_snapshot((vec<L, bool>*)obj2));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, bool>()));
@@ -680,10 +687,18 @@ static PyObject *
 vec_div(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(((vec<L, T>*)obj2)->super_type))) {
+		if (!glm::all(glm::vec<L, bool>(PyGLM_snapshot((vec<L, T>*)obj2)))) {
 			PyGLM_ZERO_DIVISION_ERROR_T(T);
+			if (PyErr_Occurred()) return NULL;
 		}
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) / ((vec<L, T>*)obj2)->super_type);
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((vec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(scalar / divisor);
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -812,10 +827,18 @@ static PyObject *
 vec_mod(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(((vec<L, T>*)obj2)->super_type))) {
+		if (!glm::all(glm::vec<L, bool>(PyGLM_snapshot((vec<L, T>*)obj2)))) {
 			PyGLM_ZERO_DIVISION_ERROR_T(T);
+			if (PyErr_Occurred()) return NULL;
 		}
-		return pack_vec<L, T>(vec_mod_f(glm::vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1)), ((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((vec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(vec_mod_f(glm::vec<L, T>(scalar), divisor));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -856,10 +879,18 @@ static PyObject *
 vec_floordiv(PyObject *obj1, PyObject *obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		if (!glm::all((glm::vec<L, bool>)(((vec<L, T>*)obj2)->super_type))) {
+		if (!glm::all(glm::vec<L, bool>(PyGLM_snapshot((vec<L, T>*)obj2)))) {
 			PyGLM_ZERO_DIVISION_ERROR_T(T);
+			if (PyErr_Occurred()) return NULL;
 		}
-		return pack_vec<L, T>(floor(PyGLM_Number_FromPyObject<T>(obj1) / ((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		if (PyErr_Occurred()) return NULL;
+		const auto divisor = PyGLM_snapshot((vec<L, T>*)obj2);
+		if (!std::numeric_limits<T>::is_iec559 && !glm::all(glm::vec<L, bool>(divisor))) {
+			PyGLM_ZERO_DIVISION_ERROR;
+			return NULL;
+		}
+		return pack_vec<L, T>(floor(scalar / divisor));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -915,7 +946,8 @@ static PyObject*
 vec_or(PyObject* obj1, PyObject* obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) | (((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar | (PyGLM_snapshot((vec<L, T>*)obj2)));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -948,7 +980,8 @@ static PyObject*
 vec_and(PyObject* obj1, PyObject* obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) & (((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar & (PyGLM_snapshot((vec<L, T>*)obj2)));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -981,7 +1014,8 @@ static PyObject*
 vec_xor(PyObject* obj1, PyObject* obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) ^ (((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar ^ (PyGLM_snapshot((vec<L, T>*)obj2)));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -1014,7 +1048,8 @@ static PyObject*
 vec_lshift(PyObject* obj1, PyObject* obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) << (((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar << (PyGLM_snapshot((vec<L, T>*)obj2)));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -1047,7 +1082,8 @@ static PyObject*
 vec_rshift(PyObject* obj1, PyObject* obj2)
 {
 	if (PyGLM_Number_Check(obj1)) { // obj1 is a scalar, obj2 is self
-		return pack_vec<L, T>(PyGLM_Number_FromPyObject<T>(obj1) >> (((vec<L, T>*)obj2)->super_type));
+		const auto scalar = PyGLM_Number_FromPyObject<T>(obj1);
+		return pack_vec<L, T>(scalar >> (PyGLM_snapshot((vec<L, T>*)obj2)));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -1083,12 +1119,12 @@ vec_pow(PyObject * obj1, PyObject * obj2, PyObject * obj3) {
 		T f = PyGLM_Number_FromPyObject<T>(obj1);
 
 		if (obj3 == Py_None) {
-			return pack_vec<L, T>(glm::pow(glm::vec<L, T>(f), ((vec<L, T>*)obj2)->super_type));
+			return pack_vec<L, T>(glm::pow(glm::vec<L, T>(f), PyGLM_snapshot((vec<L, T>*)obj2)));
 		}
 
 		if (PyGLM_Number_Check(obj3)) {
 			T f2 = PyGLM_Number_FromPyObject<T>(obj3);
-			return pack_vec<L, T>(glm::mod(glm::pow(glm::vec<L, T>(f), ((vec<L, T>*)obj2)->super_type), glm::vec<L, T>(f2)));
+			return pack_vec<L, T>(glm::mod(glm::pow(glm::vec<L, T>(f), PyGLM_snapshot((vec<L, T>*)obj2)), glm::vec<L, T>(f2)));
 		}
 
 		PyGLM_PTI_Init2(obj3, (get_vec_PTI_info<L, T>()));
@@ -1098,9 +1134,9 @@ vec_pow(PyObject * obj1, PyObject * obj2, PyObject * obj3) {
 			return NULL;
 		}
 
-		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get3(L, T, obj3);
+		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get2(L, T, obj3);
 
-		return pack_vec<L, T>(glm::mod(glm::pow(glm::vec<L, T>(f), ((vec<L, T>*)obj2)->super_type), o3));
+		return pack_vec<L, T>(glm::mod(glm::pow(glm::vec<L, T>(f), PyGLM_snapshot((vec<L, T>*)obj2)), o3));
 	}
 
 	PyGLM_PTI_Init0(obj1, (get_vec_PTI_info<L, T>()));
@@ -1131,7 +1167,7 @@ vec_pow(PyObject * obj1, PyObject * obj2, PyObject * obj3) {
 			return NULL;
 		}
 
-		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get3(L, T, obj3);
+		glm::vec<L, T> o3 = PyGLM_Vec_PTI_Get2(L, T, obj3);
 
 		return pack_vec<L, T>(glm::mod(glm::pow(o, glm::vec<L, T>(f)), o3));
 	}
@@ -1185,262 +1221,233 @@ vec_matmul(PyObject* obj1, PyObject* obj2)
 	return out;
 }
 
+template<int L, typename T, typename Object, typename Update>
+static bool PyGLM_try_update_vector(Object* self, PyObject* other, Update update) {
+	if (Py_TYPE(other) == PyGLM_VEC_TYPE<L, T>()) {
+		return PyGLM_update_native(self, reinterpret_cast<vec<L, T>*>(other), update);
+	}
+	if (Py_TYPE(other) == PyGLM_MVEC_TYPE<L, T>()) {
+		return PyGLM_update_native(self, reinterpret_cast<mvec<L, T>*>(other), update);
+	}
+	return PyGLM_update_scalar<T>(self, other, update);
+}
+
+template<int L, typename T, typename Object, typename Binary, typename Update>
+static PyObject* PyGLM_vector_inplace(Object* self, PyObject* other, Binary binary, Update update) {
+	auto* object = reinterpret_cast<PyObject*>(self);
+	if (PyGLM_Vec_CheckExact(L, T, object) && PyGLM_try_update_vector<L, T>(self, other, update)) {
+		return PyGLM_inplace_result(self);
+	}
+	return PyGLM_store_inplace_result<vec<L, T>>(self, PyGLMOwnedRef(binary(object, other)));
+}
+
+template<binaryfunc operation>
+static PyObject* PyGLM_inplace_vector_division(PyObject* left, PyObject* right) {
+	PyGLMOwnedRef result(operation(left, right));
+	return PyErr_Occurred() ? NULL : result.release();
+}
+
+template<int L>
+struct PyGLMInplaceBoolAdd {
+	template<typename Operand>
+	bool operator()(glm::vec<L, bool>& value, const Operand& operand) const {
+		value = value || glm::vec<L, bool>(operand);
+		return true;
+	}
+};
+
+template<int L>
+struct PyGLMInplaceBoolMultiply {
+	template<typename Operand>
+	bool operator()(glm::vec<L, bool>& value, const Operand& operand) const {
+		value = value && glm::vec<L, bool>(operand);
+		return true;
+	}
+};
+
+template<int L, typename T>
+struct PyGLMInplaceVectorRemainder {
+	template<typename Operand>
+	bool operator()(glm::vec<L, T>& value, const Operand& operand) const {
+		value = vec_mod_f(value, glm::vec<L, T>(operand));
+		return true;
+	}
+};
+
+struct PyGLMInplaceFloorDivide {
+	template<typename Value, typename Operand>
+	bool operator()(Value& value, const Operand& operand) const {
+		value = glm::floor(value / operand);
+		return true;
+	}
+};
+
+template<int L, typename T>
+struct PyGLMInplaceIntegerFloorDivide {
+	template<typename Operand>
+	bool operator()(glm::vec<L, T>& value, const Operand& operand) const {
+		value = ivec_floordivmod(value, glm::vec<L, T>(operand));
+		return true;
+	}
+};
+
+template<int L, typename T>
+struct PyGLMInplacePower {
+	template<typename Operand>
+	bool operator()(glm::vec<L, T>& value, const Operand& operand) const {
+		value = glm::pow(value, glm::vec<L, T>(operand));
+		return true;
+	}
+};
+
 // inplace
-// binaryfunc
 template<int L, typename T>
 static PyObject *
-vec_iadd(vec<L, T> *self, PyObject *obj)
+vec_iadd(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_add<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_add<L, T>,
+		PyGLMInplaceAdd{});
 }
 
 template<int L>
 static PyObject*
-bvec_iadd(vec<L, bool>* self, PyObject* obj)
+bvec_iadd(vec<L, bool>* self, PyObject* other)
 {
-	vec<L, bool>* temp = (vec<L, bool>*)bvec_add<L>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, bool>(self, other, bvec_add<L>, PyGLMInplaceBoolAdd<L>{});
 }
 
 template<int L, typename T>
 static PyObject *
-vec_isub(vec<L, T> *self, PyObject *obj)
+vec_isub(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_sub<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_sub<L, T>,
+		PyGLMInplaceSubtract{});
 }
 
 template<int L, typename T>
 static PyObject *
-vec_imul(vec<L, T> *self, PyObject *obj)
+vec_imul(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_mul<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_mul<L, T>,
+		PyGLMInplaceMultiply{});
 }
 
 template<int L>
 static PyObject*
-bvec_imul(vec<L, bool>* self, PyObject* obj)
+bvec_imul(vec<L, bool>* self, PyObject* other)
 {
-	vec<L, bool>* temp = (vec<L, bool>*)bvec_mul<L>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, bool>(self, other, bvec_mul<L>, PyGLMInplaceBoolMultiply<L>{});
 }
 
 template<int L, typename T>
 static PyObject *
-vec_idiv(vec<L, T> *self, PyObject *obj)
+vec_idiv(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_div<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<vec_div<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceDivide{}));
 }
 
 template<int L, typename T>
 static PyObject *
-vec_imod(vec<L, T> *self, PyObject *obj)
+vec_imod(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_mod<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<vec_mod<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceVectorRemainder<L, T>{}));
 }
 
 template<int L, typename T>
 static PyObject *
-vec_ifloordiv(vec<L, T> *self, PyObject *obj)
+vec_ifloordiv(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_floordiv<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<vec_floordiv<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceFloorDivide{}));
 }
 
 template<int L, typename T>
 static PyObject *
-ivec_ifloordiv(vec<L, T> *self, PyObject *obj)
+ivec_ifloordiv(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T> * temp = (vec<L, T>*)ivec_floordiv<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, PyGLM_inplace_vector_division<ivec_floordiv<L, T>>,
+		PyGLM_check_inplace_divisor<T>(PyGLMInplaceIntegerFloorDivide<L, T>{}));
 }
 
 template<int L, typename T>
 static PyObject*
 vec_imatmul(vec<L, T>* self, PyObject* obj)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_matmul((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	if (!PyGLM_Vec_Check(L, T, temp)) {
-		Py_DECREF(temp);
+	PyGLMOwnedRef result(vec_matmul((PyObject*)self, obj));
+	if (Py_IS_NOTIMPLEMENTED(result.get())) return result.release();
+	if (Py_TYPE(result.get()) == PyGLM_MVEC_TYPE<L, T>()) {
+		PyGLM_store_value(self, PyGLM_snapshot(reinterpret_cast<mvec<L, T>*>(result.get())));
+	}
+	else if (PyObject_TypeCheck(result.get(), (PyGLM_VEC_TYPE<L, T>()))) {
+		PyGLM_store_value(self, PyGLM_snapshot(reinterpret_cast<vec<L, T>*>(result.get())));
+	}
+	else {
 		Py_RETURN_NOTIMPLEMENTED;
 	}
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_INCREF((PyObject*)self);
 }
 
 template<int L, typename T>
 static PyObject*
-vec_ilshift(vec<L, T>* self, PyObject* obj)
+vec_ilshift(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_lshift<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_lshift<L, T>,
+		PyGLMInplaceLeftShift{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_irshift(vec<L, T>* self, PyObject* obj)
+vec_irshift(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_rshift<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_rshift<L, T>,
+		PyGLMInplaceRightShift{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_iand(vec<L, T>* self, PyObject* obj)
+vec_iand(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_and<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_and<L, T>,
+		PyGLMInplaceAnd{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_ixor(vec<L, T>* self, PyObject* obj)
+vec_ixor(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_xor<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_xor<L, T>,
+		PyGLMInplaceXor{});
 }
 
 template<int L, typename T>
 static PyObject*
-vec_ior(vec<L, T>* self, PyObject* obj)
+vec_ior(vec<L, T>* self, PyObject* other)
 {
-	vec<L, T>* temp = (vec<L, T>*)vec_or<L, T>((PyObject*)self, obj);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other, vec_or<L, T>,
+		PyGLMInplaceOr{});
 }
 
 // ternaryfunc
 template<int L, typename T>
 static PyObject *
-vec_ipow(vec<L, T> *self, PyObject *obj1, PyObject *) // obj2 is unused. It points to an invalid address!
+vec_ipow(vec<L, T>* self, PyObject* other, PyObject*)
 {
-	vec<L, T> * temp = (vec<L, T>*)vec_pow<L, T>((PyObject*)self, obj1, Py_None);
-
-	if (Py_IS_NOTIMPLEMENTED(temp)) return (PyObject*)temp;
-
-	self->super_type = temp->super_type;
-
-	Py_DECREF(temp);
-	Py_INCREF(self);
-	return (PyObject*)self;
+	return PyGLM_vector_inplace<L, T>(self, other,
+		[](PyObject* left, PyObject* right) { return vec_pow<L, T>(left, right, Py_None); },
+		PyGLMInplacePower<L, T>{});
 }
 
 template<typename T>
 static PyObject *
 vec1_str(vec<1, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 17 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g )", name, (double)self->super_type.x);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g )", name, (double)components.x);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1450,10 +1457,11 @@ template<typename T>
 static PyObject *
 vec2_str(vec<2, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 31 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g )", name, (double)components.x, (double)components.y);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1463,10 +1471,11 @@ template<typename T>
 static PyObject *
 vec3_str(vec<3, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 45 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g, %12.6g )", name, (double)components.x, (double)components.y, (double)components.z);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1476,10 +1485,11 @@ template<typename T>
 static PyObject *
 vec4_str(vec<4, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 59 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z, (double)self->super_type.w);
+	PyGLM_format_numbers(out, required_space, "%s( %12.6g, %12.6g, %12.6g, %12.6g )", name, (double)components.x, (double)components.y, (double)components.z, (double)components.w);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1489,10 +1499,11 @@ template<typename T>
 static PyObject *
 vec1_repr(vec<1, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 17 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g )", name, (double)self->super_type.x);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g )", name, (double)components.x);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1502,10 +1513,11 @@ template<typename T>
 static PyObject *
 vec2_repr(vec<2, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 31 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g, %.6g )", name, (double)components.x, (double)components.y);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1515,10 +1527,11 @@ template<typename T>
 static PyObject *
 vec3_repr(vec<3, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 45 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g, %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g, %.6g, %.6g )", name, (double)components.x, (double)components.y, (double)components.z);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1528,10 +1541,11 @@ template<typename T>
 static PyObject *
 vec4_repr(vec<4, T>* self)
 {
+	const auto components = PyGLM_snapshot(self);
 	const char* name = PyGLM_GET_NAME(((PyObject*)self)->ob_type->tp_name);
 	size_t required_space = 59 + strlen(name);
 	char * out = (char*)PyMem_Malloc((required_space) * sizeof(char));
-	snprintf(out, required_space, "%s( %.6g, %.6g, %.6g, %.6g )", name, (double)self->super_type.x, (double)self->super_type.y, (double)self->super_type.z, (double)self->super_type.w);
+	PyGLM_format_numbers(out, required_space, "%s( %.6g, %.6g, %.6g, %.6g )", name, (double)components.x, (double)components.y, (double)components.z, (double)components.w);
 	PyObject* po = PyUnicode_FromString(out);
 	PyMem_Free(out);
 	return po;
@@ -1544,8 +1558,9 @@ static Py_ssize_t vec_len(PyObject *) {
 
 template<typename T>
 static PyObject* vec1_sq_item(vec<1, T> * self, Py_ssize_t index) {
+	const auto components = PyGLM_snapshot(self);
 	if (index == 0) {
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.x);
+		return PyGLM_PyObject_FromNumber<T>((T)components.x);
 	}
 	PyErr_SetString(PyExc_IndexError, "index out of range");
 	return NULL;
@@ -1553,11 +1568,12 @@ static PyObject* vec1_sq_item(vec<1, T> * self, Py_ssize_t index) {
 
 template<typename T>
 static PyObject* vec2_sq_item(vec<2, T> * self, Py_ssize_t index) {
+	const auto components = PyGLM_snapshot(self);
 	switch (index) {
 	case 0:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.x);
+		return PyGLM_PyObject_FromNumber<T>((T)components.x);
 	case 1:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.y);
+		return PyGLM_PyObject_FromNumber<T>((T)components.y);
 	default:
 		PyErr_SetString(PyExc_IndexError, "index out of range");
 		return NULL;
@@ -1566,13 +1582,14 @@ static PyObject* vec2_sq_item(vec<2, T> * self, Py_ssize_t index) {
 
 template<typename T>
 static PyObject* vec3_sq_item(vec<3, T> * self, Py_ssize_t index) {
+	const auto components = PyGLM_snapshot(self);
 	switch (index) {
 	case 0:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.x);
+		return PyGLM_PyObject_FromNumber<T>((T)components.x);
 	case 1:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.y);
+		return PyGLM_PyObject_FromNumber<T>((T)components.y);
 	case 2:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.z);
+		return PyGLM_PyObject_FromNumber<T>((T)components.z);
 	default:
 		PyErr_SetString(PyExc_IndexError, "index out of range");
 		return NULL;
@@ -1581,15 +1598,16 @@ static PyObject* vec3_sq_item(vec<3, T> * self, Py_ssize_t index) {
 
 template<typename T>
 static PyObject* vec4_sq_item(vec<4, T> * self, Py_ssize_t index) {
+	const auto components = PyGLM_snapshot(self);
 	switch (index) {
 	case 0:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.x);
+		return PyGLM_PyObject_FromNumber<T>((T)components.x);
 	case 1:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.y);
+		return PyGLM_PyObject_FromNumber<T>((T)components.y);
 	case 2:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.z);
+		return PyGLM_PyObject_FromNumber<T>((T)components.z);
 	case 3:
-		return PyGLM_PyObject_FromNumber<T>((T)self->super_type.w);
+		return PyGLM_PyObject_FromNumber<T>((T)components.w);
 	default:
 		PyErr_SetString(PyExc_IndexError, "index out of range");
 		return NULL;
@@ -1607,6 +1625,7 @@ static int vec1_sq_ass_item(vec<1, T> * self, Py_ssize_t index, PyObject * value
 		return -1;
 	}
 	if (index == 0) {
+		const PyGLMObjectLock guard((PyObject*)self);
 		self->super_type.x = f;
 		return 0;
 	}
@@ -1624,6 +1643,7 @@ static int vec2_sq_ass_item(vec<2, T> * self, Py_ssize_t index, PyObject * value
 		PyGLM_TYPEERROR_O("must be a real number, not ", value);
 		return -1;
 	}
+	const PyGLMObjectLock guard((PyObject*)self);
 	switch (index) {
 	case 0:
 		self->super_type.x = f;
@@ -1647,6 +1667,7 @@ static int vec3_sq_ass_item(vec<3, T> * self, Py_ssize_t index, PyObject * value
 		PyGLM_TYPEERROR_O("must be a real number, not ", value);
 		return -1;
 	}
+	const PyGLMObjectLock guard((PyObject*)self);
 	switch (index) {
 	case 0:
 		self->super_type.x = f;
@@ -1673,6 +1694,7 @@ static int vec4_sq_ass_item(vec<4, T> * self, Py_ssize_t index, PyObject * value
 		PyGLM_TYPEERROR_O("must be a real number, not ", value);
 		return -1;
 	}
+	const PyGLMObjectLock guard((PyObject*)self);
 	switch (index) {
 	case 0:
 		self->super_type.x = f;
@@ -1696,9 +1718,10 @@ template<int L, typename T>
 static int vec_contains(vec<L, T> * self, PyObject * value) {
 	if (PyGLM_Number_Check(value)) {
 		T f = PyGLM_Number_FromPyObject<T>(value);
+		const auto components = PyGLM_snapshot(self);
 		bool contains = false;
 		for (int i = 0; i < L; i++) {
-			if (f == self->super_type[i]) {
+			if (f == components[i]) {
 				contains = true;
 				break;
 			}
@@ -1724,26 +1747,27 @@ static PyObject * vec_richcompare(vec<L, T> * self, PyObject * other, int comp_t
 
 	glm::vec<L, T> o2 = PyGLM_Vec_PTI_Get1(L, T, other);
 
+	const auto components = PyGLM_snapshot(self);
 	switch (comp_type) {
 	case Py_EQ:
-		if (self->super_type == o2) Py_RETURN_TRUE;
+		if (components == o2) Py_RETURN_TRUE;
 		else Py_RETURN_FALSE;
 		break;
 	case Py_NE:
-		if (self->super_type != o2) Py_RETURN_TRUE;
+		if (components != o2) Py_RETURN_TRUE;
 		else Py_RETURN_FALSE;
 		break;
 	case Py_LT:
-		return pack_vec<L, T>(glm::lessThan(self->super_type, o2));
+		return pack_vec<L, T>(glm::lessThan(components, o2));
 		break;
 	case Py_LE:
-		return pack_vec<L, T>(glm::lessThanEqual(self->super_type, o2));
+		return pack_vec<L, T>(glm::lessThanEqual(components, o2));
 		break;
 	case Py_GT:
-		return pack_vec<L, T>(glm::greaterThan(self->super_type, o2));
+		return pack_vec<L, T>(glm::greaterThan(components, o2));
 		break;
 	case Py_GE:
-		return pack_vec<L, T>(glm::greaterThanEqual(self->super_type, o2));
+		return pack_vec<L, T>(glm::greaterThanEqual(components, o2));
 		break;
 	default:
 		Py_RETURN_NOTIMPLEMENTED;
@@ -1751,60 +1775,60 @@ static PyObject * vec_richcompare(vec<L, T> * self, PyObject * other, int comp_t
 }
 
 template<typename T>
-static bool unswizzle_vec(vec<1, T> * self, char c, T& out) {
+static bool unswizzle_vec(const glm::vec<1, T>& components, char c, T& out) {
 	if (c == 'x' || c == 'r' || c == 's') {
-		out = self->super_type.x;
+		out = components.x;
 		return true;
 	}
 	return false;
 }
 
 template<typename T>
-static bool unswizzle_vec(vec<2, T> * self, char c, T& out) {
+static bool unswizzle_vec(const glm::vec<2, T>& components, char c, T& out) {
 	if (c == 'x' || c == 'r' || c == 's') {
-		out = self->super_type.x;
+		out = components.x;
 		return true;
 	}
 	if (c == 'y' || c == 'g' || c == 't') {
-		out = self->super_type.y;
+		out = components.y;
 		return true;
 	}
 	return false;
 }
 
 template<typename T>
-static bool unswizzle_vec(vec<3, T> * self, char c, T& out) {
+static bool unswizzle_vec(const glm::vec<3, T>& components, char c, T& out) {
 	if (c == 'x' || c == 'r' || c == 's') {
-		out = self->super_type.x;
+		out = components.x;
 		return true;
 	}
 	if (c == 'y' || c == 'g' || c == 't') {
-		out = self->super_type.y;
+		out = components.y;
 		return true;
 	}
 	if (c == 'z' || c == 'b' || c == 'q') {
-		out = self->super_type.z;
+		out = components.z;
 		return true;
 	}
 	return false;
 }
 
 template<typename T>
-static bool unswizzle_vec(vec<4, T> * self, char c, T& out) {
+static bool unswizzle_vec(const glm::vec<4, T>& components, char c, T& out) {
 	if (c == 'x' || c == 'r' || c == 's') {
-		out = self->super_type.x;
+		out = components.x;
 		return true;
 	}
 	if (c == 'y' || c == 'g' || c == 't') {
-		out = self->super_type.y;
+		out = components.y;
 		return true;
 	}
 	if (c == 'z' || c == 'b' || c == 'q') {
-		out = self->super_type.z;
+		out = components.z;
 		return true;
 	}
 	if (c == 'w' || c == 'a' || c == 'p') {
-		out = self->super_type.w;
+		out = components.w;
 		return true;
 	}
 	return false;
@@ -1902,32 +1926,36 @@ static PyObject * vec_getattr(PyObject * obj, PyObject * name) {
 		result = PyObject_GenericGetAttr(obj, name);
 	}
 	else if (len == 1) {
+		const auto components = PyGLM_snapshot((vec<L, T>*)obj);
 		T x;
-		if (unswizzle_vec((vec<L, T> *)obj, name_as_ccp[0], x)) {
+		if (unswizzle_vec(components, name_as_ccp[0], x)) {
 			result = PyGLM_PyObject_FromNumber<T>((T)x);
 		}
 	}
 	else if (len == 2) {
+		const auto components = PyGLM_snapshot((vec<L, T>*)obj);
 		T x;
 		T y;
-		if (unswizzle_vec((vec<L, T> *)obj, name_as_ccp[0], x) && unswizzle_vec((vec<L, T> *)obj, name_as_ccp[1], y)) {
+		if (unswizzle_vec(components, name_as_ccp[0], x) && unswizzle_vec(components, name_as_ccp[1], y)) {
 			result = pack_vec<2, T>(glm::vec<2, T>(x, y));
 		}
 	}
 	else if (len == 3) {
+		const auto components = PyGLM_snapshot((vec<L, T>*)obj);
 		T x;
 		T y;
 		T z;
-		if (unswizzle_vec((vec<L, T> *)obj, name_as_ccp[0], x) && unswizzle_vec((vec<L, T> *)obj, name_as_ccp[1], y) && unswizzle_vec((vec<L, T> *)obj, name_as_ccp[2], z)) {
+		if (unswizzle_vec(components, name_as_ccp[0], x) && unswizzle_vec(components, name_as_ccp[1], y) && unswizzle_vec(components, name_as_ccp[2], z)) {
 			result = pack_vec<3, T>(glm::vec<3, T>(x, y, z));
 		}
 	}
 	else if (len == 4) {
+		const auto components = PyGLM_snapshot((vec<L, T>*)obj);
 		T x;
 		T y;
 		T z;
 		T w;
-		if (unswizzle_vec((vec<L, T> *)obj, name_as_ccp[0], x) && unswizzle_vec((vec<L, T> *)obj, name_as_ccp[1], y) && unswizzle_vec((vec<L, T> *)obj, name_as_ccp[2], z) && unswizzle_vec((vec<L, T> *)obj, name_as_ccp[3], w)) {
+		if (unswizzle_vec(components, name_as_ccp[0], x) && unswizzle_vec(components, name_as_ccp[1], y) && unswizzle_vec(components, name_as_ccp[2], z) && unswizzle_vec(components, name_as_ccp[3], w)) {
 			result = pack_vec<4, T>(glm::vec<4, T>(x, y, z, w));
 		}
 	}
@@ -1952,12 +1980,14 @@ static int vec_setattr(PyObject * obj, PyObject * name, PyObject* value) {
 	if (PyGLM_Number_Check(value)) {
 		T v = PyGLM_Number_FromPyObject<T>(value);
 		if (len == 1) {
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			if (success) {
 				x = v;
 			}
 		}
 		else if (len == 2) {
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			T& y = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[1], success);
 			if (success) {
@@ -1966,6 +1996,7 @@ static int vec_setattr(PyObject * obj, PyObject * name, PyObject* value) {
 			}
 		}
 		else if (len == 3) {
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			T& y = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[1], success);
 			T& z = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[2], success);
@@ -1976,6 +2007,7 @@ static int vec_setattr(PyObject * obj, PyObject * name, PyObject* value) {
 			}
 		}
 		else if (len == 4) {
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			T& y = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[1], success);
 			T& z = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[2], success);
@@ -1992,6 +2024,7 @@ static int vec_setattr(PyObject * obj, PyObject * name, PyObject* value) {
 		PyGLM_PTI_Init0(value, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_PTI_GetDT(T));
 		if (len == 1 && PyGLM_Vec_PTI_Check0(1, T, value)) {
 			glm::vec<1, T> v = PyGLM_Vec_PTI_Get0(1, T, value);
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			if (success) {
 				x = v.x;
@@ -1999,6 +2032,7 @@ static int vec_setattr(PyObject * obj, PyObject * name, PyObject* value) {
 		}
 		else if (len == 2 && PyGLM_Vec_PTI_Check0(2, T, value)) {
 			glm::vec<2, T> v = PyGLM_Vec_PTI_Get0(2, T, value);
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			T& y = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[1], success);
 			if (success) {
@@ -2008,6 +2042,7 @@ static int vec_setattr(PyObject * obj, PyObject * name, PyObject* value) {
 		}
 		else if (len == 3 && PyGLM_Vec_PTI_Check0(3, T, value)) {
 			glm::vec<3, T> v = PyGLM_Vec_PTI_Get0(3, T, value);
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			T& y = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[1], success);
 			T& z = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[2], success);
@@ -2019,6 +2054,7 @@ static int vec_setattr(PyObject * obj, PyObject * name, PyObject* value) {
 		}
 		else if (len == 4 && PyGLM_Vec_PTI_Check0(4, T, value)) {
 			glm::vec<4, T> v = PyGLM_Vec_PTI_Get0(4, T, value);
+			const PyGLMObjectLock guard(obj);
 			T& x = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[0], success);
 			T& y = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[1], success);
 			T& z = unswizzle2_vec((vec<L, T>*)obj, name_as_ccp[2], success);
@@ -2047,6 +2083,11 @@ vecIter_new(PyTypeObject *type, PyObject *args, PyObject *)
 	if (!PyArg_UnpackTuple(args, "__iter__", 1, 1, &sequence))
 		return NULL;
 
+	if (!PyObject_TypeCheck(sequence, (PyGLM_VEC_TYPE<L, T>()))) {
+		PyErr_SetString(PyExc_TypeError, "iterator requires a matching vec");
+		return NULL;
+	}
+
 	vecIter<L, T> *rgstate = (vecIter<L, T> *)type->tp_alloc(type, 0);
 	if (!rgstate)
 		return NULL;
@@ -2066,73 +2107,38 @@ vecIter_dealloc(vecIter<L, T> *rgstate)
 	Py_TYPE(rgstate)->tp_free(rgstate);
 }
 
-template<typename T>
+template<int L, typename T>
 static PyObject *
-vec1Iter_next(vecIter<1, T> *rgstate)
+vecIter_next(vecIter<L, T>* iterator)
 {
-	if (rgstate->seq_index++ == 0) {
-		return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
+	Py_ssize_t index;
+	auto* sequence = PyGLM_next_iterator_source(iterator, index, [](vec<L, T>*) { return L; });
+	if (sequence == NULL) {
+		return NULL;
 	}
-	rgstate->seq_index = 1;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+	const T value = PyGLM_snapshot(sequence)[static_cast<glm::length_t>(index)];
+	Py_DECREF(sequence);
+	return PyGLM_PyObject_FromNumber<T>(value);
 }
 
 template<typename T>
-static PyObject *
-vec2Iter_next(vecIter<2, T> *rgstate)
-{
-	if (rgstate->seq_index < 2) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.y);
-		}
-	}
-	rgstate->seq_index = 2;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* vec1Iter_next(vecIter<1, T>* iterator) {
+	return vecIter_next(iterator);
 }
 
 template<typename T>
-static PyObject *
-vec3Iter_next(vecIter<3, T> *rgstate)
-{
-	if (rgstate->seq_index < 3) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.y);
-		case 2:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.z);
-		}
-	}
-	rgstate->seq_index = 3;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* vec2Iter_next(vecIter<2, T>* iterator) {
+	return vecIter_next(iterator);
 }
 
 template<typename T>
-static PyObject *
-vec4Iter_next(vecIter<4, T> *rgstate)
-{
-	if (rgstate->seq_index < 4) {
-		switch (rgstate->seq_index++) {
-		case 0:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.x);
-		case 1:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.y);
-		case 2:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.z);
-		case 3:
-			return PyGLM_PyObject_FromNumber<T>(rgstate->sequence->super_type.w);
-		}
-	}
-	rgstate->seq_index = 4;
-	Py_CLEAR(rgstate->sequence);
-	return NULL;
+static PyObject* vec3Iter_next(vecIter<3, T>* iterator) {
+	return vecIter_next(iterator);
+}
+
+template<typename T>
+static PyObject* vec4Iter_next(vecIter<4, T>* iterator) {
+	return vecIter_next(iterator);
 }
 
 template<int L, typename T>
@@ -2223,8 +2229,9 @@ vec_from_bytes(PyObject*, PyObject* arg) {
 template<int L, typename T>
 static Py_hash_t
 vec_hash(vec<L, T>* self) {
+	const auto components = PyGLM_snapshot(self);
 	std::hash<glm::vec<L, T>> hasher;
-	Py_hash_t out = (Py_hash_t)hasher(self->super_type);
+	Py_hash_t out = (Py_hash_t)hasher(components);
 	if (out == -1) {
 		return -2;
 	}
@@ -2234,78 +2241,87 @@ vec_hash(vec<L, T>* self) {
 template<typename T>
 static PyObject*
 vec1_to_list(vec<1, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	PyObject* out = PyList_New(1);
-	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(self->super_type.x));
+	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(components.x));
 	return out;
 }
 
 template<typename T>
 static PyObject*
 vec2_to_list(vec<2, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	PyObject* out = PyList_New(2);
-	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(self->super_type.x));
-	PyList_SET_ITEM(out, 1, PyGLM_PyObject_FromNumber<T>(self->super_type.y));
+	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(components.x));
+	PyList_SET_ITEM(out, 1, PyGLM_PyObject_FromNumber<T>(components.y));
 	return out;
 }
 
 template<typename T>
 static PyObject*
 vec3_to_list(vec<3, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	PyObject* out = PyList_New(3);
-	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(self->super_type.x));
-	PyList_SET_ITEM(out, 1, PyGLM_PyObject_FromNumber<T>(self->super_type.y));
-	PyList_SET_ITEM(out, 2, PyGLM_PyObject_FromNumber<T>(self->super_type.z));
+	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(components.x));
+	PyList_SET_ITEM(out, 1, PyGLM_PyObject_FromNumber<T>(components.y));
+	PyList_SET_ITEM(out, 2, PyGLM_PyObject_FromNumber<T>(components.z));
 	return out;
 }
 
 template<typename T>
 static PyObject*
 vec4_to_list(vec<4, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	PyObject* out = PyList_New(4);
-	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(self->super_type.x));
-	PyList_SET_ITEM(out, 1, PyGLM_PyObject_FromNumber<T>(self->super_type.y));
-	PyList_SET_ITEM(out, 2, PyGLM_PyObject_FromNumber<T>(self->super_type.z));
-	PyList_SET_ITEM(out, 3, PyGLM_PyObject_FromNumber<T>(self->super_type.w));
+	PyList_SET_ITEM(out, 0, PyGLM_PyObject_FromNumber<T>(components.x));
+	PyList_SET_ITEM(out, 1, PyGLM_PyObject_FromNumber<T>(components.y));
+	PyList_SET_ITEM(out, 2, PyGLM_PyObject_FromNumber<T>(components.z));
+	PyList_SET_ITEM(out, 3, PyGLM_PyObject_FromNumber<T>(components.w));
 	return out;
 }
 
 template<typename T>
 static PyObject*
 vec1_to_tuple(vec<1, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	return Py_BuildValue("(N)",
-		PyGLM_PyObject_FromNumber<T>(self->super_type.x));
+		PyGLM_PyObject_FromNumber<T>(components.x));
 }
 
 template<typename T>
 static PyObject*
 vec2_to_tuple(vec<2, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	return Py_BuildValue("(NN)",
-		PyGLM_PyObject_FromNumber<T>(self->super_type.x),
-		PyGLM_PyObject_FromNumber<T>(self->super_type.y));
+		PyGLM_PyObject_FromNumber<T>(components.x),
+		PyGLM_PyObject_FromNumber<T>(components.y));
 }
 
 template<typename T>
 static PyObject*
 vec3_to_tuple(vec<3, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	return Py_BuildValue("(NNN)",
-		PyGLM_PyObject_FromNumber<T>(self->super_type.x),
-		PyGLM_PyObject_FromNumber<T>(self->super_type.y),
-		PyGLM_PyObject_FromNumber<T>(self->super_type.z));
+		PyGLM_PyObject_FromNumber<T>(components.x),
+		PyGLM_PyObject_FromNumber<T>(components.y),
+		PyGLM_PyObject_FromNumber<T>(components.z));
 }
 
 template<typename T>
 static PyObject*
 vec4_to_tuple(vec<4, T>* self, PyObject*) {
+	const auto components = PyGLM_snapshot(self);
 	return Py_BuildValue("(NNNN)",
-		PyGLM_PyObject_FromNumber<T>(self->super_type.x),
-		PyGLM_PyObject_FromNumber<T>(self->super_type.y),
-		PyGLM_PyObject_FromNumber<T>(self->super_type.z),
-		PyGLM_PyObject_FromNumber<T>(self->super_type.w));
+		PyGLM_PyObject_FromNumber<T>(components.x),
+		PyGLM_PyObject_FromNumber<T>(components.y),
+		PyGLM_PyObject_FromNumber<T>(components.z),
+		PyGLM_PyObject_FromNumber<T>(components.w));
 }
 
 template<typename T>
 static PyObject* vec1_setstate(vec<1, T>* self, PyObject* state) {
 	PyGLM_ASSERT(PyTuple_CheckExact(state) && PyTuple_GET_SIZE(state) == 1, "Invalid state. Expected a length 1 tuple.");
+	const PyGLMObjectLock guard((PyObject*)self);
 	self->super_type.x = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 0));
 	Py_RETURN_NONE;
 }
@@ -2313,6 +2329,7 @@ static PyObject* vec1_setstate(vec<1, T>* self, PyObject* state) {
 template<typename T>
 static PyObject* vec2_setstate(vec<2, T>* self, PyObject* state) {
 	PyGLM_ASSERT(PyTuple_CheckExact(state) && PyTuple_GET_SIZE(state) == 2, "Invalid state. Expected a length 2 tuple.");
+	const PyGLMObjectLock guard((PyObject*)self);
 	self->super_type.x = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 0));
 	self->super_type.y = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 1));
 	Py_RETURN_NONE;
@@ -2321,6 +2338,7 @@ static PyObject* vec2_setstate(vec<2, T>* self, PyObject* state) {
 template<typename T>
 static PyObject* vec3_setstate(vec<3, T>* self, PyObject* state) {
 	PyGLM_ASSERT(PyTuple_CheckExact(state) && PyTuple_GET_SIZE(state) == 3, "Invalid state. Expected a length 3 tuple.");
+	const PyGLMObjectLock guard((PyObject*)self);
 	self->super_type.x = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 0));
 	self->super_type.y = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 1));
 	self->super_type.z = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 2));
@@ -2330,6 +2348,7 @@ static PyObject* vec3_setstate(vec<3, T>* self, PyObject* state) {
 template<typename T>
 static PyObject* vec4_setstate(vec<4, T>* self, PyObject* state) {
 	PyGLM_ASSERT(PyTuple_CheckExact(state) && PyTuple_GET_SIZE(state) == 4, "Invalid state. Expected a length 4 tuple.");
+	const PyGLMObjectLock guard((PyObject*)self);
 	self->super_type.x = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 0));
 	self->super_type.y = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 1));
 	self->super_type.z = PyGLM_Number_FromPyObject<T>(PyTuple_GET_ITEM(state, 2));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../compiler_setup.h"
+#include "../../locking.h"
 
 #include "../../types/all.h"
 
@@ -8,8 +9,28 @@
 
 #include "../function_generator_macros.h"
 
-PyGLM_MAKE_GLM_FUNC_NN_VV__tGPL(linearRand)
-PyGLM_MAKE_GLM_FUNC_NN_VV__tGPL(gaussRand)
+static PyGLMMutex randomMutex{};
+
+template<typename Draw>
+static auto withRandomLock(Draw draw) -> decltype(draw()) {
+	// GLM uses the same libc RNG for every draw. Only the native draw or
+	// seed operation runs under this lock.
+	const PyGLMLock guard(randomMutex);
+	return draw();
+}
+
+template<typename T>
+static T linearRandLocked(T minimum, T maximum) {
+	return withRandomLock([&] { return glm::linearRand(minimum, maximum); });
+}
+
+template<typename T>
+static T gaussRandLocked(T mean, T deviation) {
+	return withRandomLock([&] { return glm::gaussRand(mean, deviation); });
+}
+
+PyGLM_MAKE_GLM_FUNC_NN_VV__tGPL(linearRand, linearRandLocked)
+PyGLM_MAKE_GLM_FUNC_NN_VV__tGPL(gaussRand, gaussRandLocked)
 
 static PyObject*
 circularRand_(PyObject*, PyObject* arg) {
@@ -19,7 +40,7 @@ circularRand_(PyObject*, PyObject* arg) {
 			PyErr_SetString(PyExc_ValueError, "circularRand() requires a Radius greater than 0");
 			return NULL;
 		}
-		return pack(glm::circularRand(f));
+		return pack(withRandomLock([&] { return glm::circularRand(f); }));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for circularRand(): ", arg);
 	return NULL;
@@ -33,7 +54,7 @@ sphericalRand_(PyObject*, PyObject* arg) {
 			PyErr_SetString(PyExc_ValueError, "sphericalRand() requires a Radius greater than 0");
 			return NULL;
 		}
-		return pack(glm::sphericalRand(f));
+		return pack(withRandomLock([&] { return glm::sphericalRand(f); }));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for sphericalRand(): ", arg);
 	return NULL;
@@ -47,7 +68,7 @@ diskRand_(PyObject*, PyObject* arg) {
 			PyErr_SetString(PyExc_ValueError, "diskRand() requires a Radius greater than 0");
 			return NULL;
 		}
-		return pack(glm::diskRand(f));
+		return pack(withRandomLock([&] { return glm::diskRand(f); }));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for diskRand(): ", arg);
 	return NULL;
@@ -61,7 +82,7 @@ ballRand_(PyObject*, PyObject* arg) {
 			PyErr_SetString(PyExc_ValueError, "ballRand() requires a Radius greater than 0");
 			return NULL;
 		}
-		return pack(glm::ballRand(f));
+		return pack(withRandomLock([&] { return glm::ballRand(f); }));
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for ballRand(): ", arg);
 	return NULL;
@@ -70,8 +91,11 @@ ballRand_(PyObject*, PyObject* arg) {
 static PyObject*
 setSeed_(PyObject*, PyObject* arg) {
 	if (PyLong_Check(arg)) {
-		unsigned long seed = PyLong_AsUnsignedLong(arg);
-		std::srand(seed);
+		const unsigned long seed = PyLong_AsUnsignedLong(arg);
+		if (PyErr_Occurred()) {
+			return NULL;
+		}
+		withRandomLock([&] { std::srand(static_cast<unsigned int>(seed)); });
 		Py_RETURN_NONE;
 	}
 	PyGLM_TYPEERROR_O("invalid argument type for setSeed(): ", arg);

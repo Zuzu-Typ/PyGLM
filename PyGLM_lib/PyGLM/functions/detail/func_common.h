@@ -229,7 +229,7 @@ apply_min_from_PyObject_vector_vector(std::vector<PyObject*>& items) {
 
 	for (size_t i = 0; i < items.size(); i++) {
 		PyObject* item = items[i];
-		itemsAsVecT[i] = reinterpret_cast<vec<L, T>*>(item)->super_type;
+		itemsAsVecT[i] = PyGLM_snapshot(reinterpret_cast<vec<L, T>*>(item));
 		Py_DECREF(item);
 	}
 
@@ -916,7 +916,7 @@ apply_max_from_PyObject_vector_vector(std::vector<PyObject*>& items) {
 
 	for (size_t i = 0; i < items.size(); i++) {
 		PyObject* item = items[i];
-		itemsAsVecT[i] = reinterpret_cast<vec<L, T>*>(item)->super_type;
+		itemsAsVecT[i] = PyGLM_snapshot(reinterpret_cast<vec<L, T>*>(item));
 		Py_DECREF(item);
 	}
 
@@ -4352,34 +4352,42 @@ frexp_(PyObject*, PyObject* args) {
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 	if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyObject_TypeCheck(arg2, &hivec1Type)) {
 		glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<1, int>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, double, arg1) && PyObject_TypeCheck(arg2, &hivec1Type)) {
 		glm::vec<1, double> o = PyGLM_Vec_PTI_Get0(1, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<1, int>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyObject_TypeCheck(arg2, &hivec2Type)) {
 		glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<2, int>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, double, arg1) && PyObject_TypeCheck(arg2, &hivec2Type)) {
 		glm::vec<2, double> o = PyGLM_Vec_PTI_Get0(2, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<2, int>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, float, arg1) && PyObject_TypeCheck(arg2, &hivec3Type)) {
 		glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<3, int>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, double, arg1) && PyObject_TypeCheck(arg2, &hivec3Type)) {
 		glm::vec<3, double> o = PyGLM_Vec_PTI_Get0(3, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<3, int>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, float, arg1) && PyObject_TypeCheck(arg2, &hivec4Type)) {
 		glm::vec<4, float> o = PyGLM_Vec_PTI_Get0(4, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<4, int>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, double, arg1) && PyObject_TypeCheck(arg2, &hivec4Type)) {
 		glm::vec<4, double> o = PyGLM_Vec_PTI_Get0(4, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::frexp(o, ((vec<4, int>*)arg2)->super_type));
 	}
 	PyGLM_TYPEERROR_2O("invalid argument type(s) for frexp(): ", arg1, arg2);
@@ -4406,35 +4414,35 @@ ldexp_(PyObject*, PyObject* args) {
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 	if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyObject_TypeCheck(arg2, &hivec1Type)) {
 		glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<1, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<1, int>*)arg2)));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, double, arg1) && PyObject_TypeCheck(arg2, &hivec1Type)) {
 		glm::vec<1, double> o = PyGLM_Vec_PTI_Get0(1, double, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<1, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<1, int>*)arg2)));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyObject_TypeCheck(arg2, &hivec2Type)) {
 		glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<2, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<2, int>*)arg2)));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, double, arg1) && PyObject_TypeCheck(arg2, &hivec2Type)) {
 		glm::vec<2, double> o = PyGLM_Vec_PTI_Get0(2, double, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<2, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<2, int>*)arg2)));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, float, arg1) && PyObject_TypeCheck(arg2, &hivec3Type)) {
 		glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<3, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<3, int>*)arg2)));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, double, arg1) && PyObject_TypeCheck(arg2, &hivec3Type)) {
 		glm::vec<3, double> o = PyGLM_Vec_PTI_Get0(3, double, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<3, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<3, int>*)arg2)));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, float, arg1) && PyObject_TypeCheck(arg2, &hivec4Type)) {
 		glm::vec<4, float> o = PyGLM_Vec_PTI_Get0(4, float, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<4, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<4, int>*)arg2)));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, double, arg1) && PyObject_TypeCheck(arg2, &hivec4Type)) {
 		glm::vec<4, double> o = PyGLM_Vec_PTI_Get0(4, double, arg1);
-		return pack_vec(glm::ldexp(o, ((vec<4, int>*)arg2)->super_type));
+		return pack_vec(glm::ldexp(o, PyGLM_snapshot((vec<4, int>*)arg2)));
 	}
 	PyGLM_TYPEERROR_2O("invalid argument type(s) for ldexp(): ", arg1, arg2);
 	return NULL;
@@ -4610,34 +4618,42 @@ modf_(PyObject*, PyObject* args) {
 	PyGLM_PTI_Init0(arg1, PyGLM_T_VEC | PyGLM_SHAPE_ALL | PyGLM_DT_FD);
 	if (PyGLM_Vec_PTI_Check0(1, float, arg1) && PyObject_TypeCheck(arg2, &hfvec1Type)) {
 		glm::vec<1, float> o = PyGLM_Vec_PTI_Get0(1, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<1, float>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(1, double, arg1) && PyObject_TypeCheck(arg2, &hdvec1Type)) {
 		glm::vec<1, double> o = PyGLM_Vec_PTI_Get0(1, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<1, double>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, float, arg1) && PyObject_TypeCheck(arg2, &hfvec2Type)) {
 		glm::vec<2, float> o = PyGLM_Vec_PTI_Get0(2, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<2, float>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(2, double, arg1) && PyObject_TypeCheck(arg2, &hdvec2Type)) {
 		glm::vec<2, double> o = PyGLM_Vec_PTI_Get0(2, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<2, double>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, float, arg1) && PyObject_TypeCheck(arg2, &hfvec3Type)) {
 		glm::vec<3, float> o = PyGLM_Vec_PTI_Get0(3, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<3, float>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(3, double, arg1) && PyObject_TypeCheck(arg2, &hdvec3Type)) {
 		glm::vec<3, double> o = PyGLM_Vec_PTI_Get0(3, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<3, double>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, float, arg1) && PyObject_TypeCheck(arg2, &hfvec4Type)) {
 		glm::vec<4, float> o = PyGLM_Vec_PTI_Get0(4, float, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<4, float>*)arg2)->super_type));
 	}
 	if (PyGLM_Vec_PTI_Check0(4, double, arg1) && PyObject_TypeCheck(arg2, &hdvec4Type)) {
 		glm::vec<4, double> o = PyGLM_Vec_PTI_Get0(4, double, arg1);
+		const PyGLMObjectLock guard(arg2);
 		return pack_vec(glm::modf(o, ((vec<4, double>*)arg2)->super_type));
 	}
 	PyGLM_TYPEERROR_2O("invalid argument type(s) for modf(): ", arg1, arg2);
